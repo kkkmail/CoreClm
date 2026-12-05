@@ -10,6 +10,17 @@
   </PropertyGroup>
 
   <!--
+    Release is the only configuration (operator ruling 2026-12-05, as in STL). The SDK's Debug default is how a bare
+    `dotnet build`, or a ProjectReference to a project outside the solution, drifts into a partial Debug build, so the
+    default lives here, evaluated before the SDK's; <Configurations> is all an IDE may offer.
+    Directory.Build.targets fails any other configuration (RELEASEONLY).
+  -->
+  <PropertyGroup>
+    <Configurations>Release</Configurations>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+  </PropertyGroup>
+
+  <!--
     The ONE read of every version this build is made of, out of the PowerShell mirror that
     PreBuild/IncrementBuildNumber.fsx writes (CoreClm/ClmBuildInfo.ps1), so neither a bump nor a re-pin rewrites a
     project file:

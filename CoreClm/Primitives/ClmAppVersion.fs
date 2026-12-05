@@ -18,25 +18,26 @@ open Softellect.Sys
 module ClmAppVersion =
 
     /// The CLM FAMILY version, `<major>.<minor>`. Operator-owned: declared in `PreBuild/IncrementBuildNumber.fsx`
-    /// and stamped here, never hand-edited. Major is 7, the CLM generation (`clm7xx`).
+    /// and stamped here, never hand-edited. Major is 8 (the .NET 10 / STL-package generation); it is not the 7 of the
+    /// data identity (`clm705_01`), which did not move.
     [<Literal>]
-    let MajorVersion = 7
+    let MajorVersion = 8
 
     [<Literal>]
     let MinorVersion = 0
 
     /// The CLM build number - incremented by `IncrementBuildNumber.fsx`, RESET TO 1 by a re-pin to a newer STL
-    /// slow ring. Named for its family, since `Softellect.Sys.BuildInfo` declares `BuildNumber`.
+    /// slow ring and by a change of the family above. Named for its family, since `Softellect.Sys.BuildInfo` declares `BuildNumber`.
     [<Literal>]
     let ClmBuildNumber = 1
 
 
-    /// A CLM family version as displayed, `7.0.161.1`.
+    /// A CLM family version as displayed, `8.0.161.1`.
     type ClmAppVersionText =
         | ClmAppVersionText of string
 
         member this.value = let (ClmAppVersionText v) = this in v
 
 
-    /// `7.0.161.1` - the whole family version, and the value every CLM head logs at start-up.
+    /// `8.0.161.1` - the whole family version, and the value every CLM head logs at start-up.
     let clmVersion : ClmAppVersionText = ClmAppVersionText $"{MajorVersion}.{MinorVersion}.{BuildInfo.BuildNumber}.{ClmBuildNumber}"

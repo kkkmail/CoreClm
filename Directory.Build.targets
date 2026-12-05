@@ -1,4 +1,12 @@
-<Project InitialTargets="ClmRequireVersions">
+<Project InitialTargets="ClmForbidNonReleaseConfiguration;ClmRequireVersions">
+
+  <!--
+    Release only (operator ruling 2026-12-05, on STL's SoftellectForbidNonReleaseConfiguration). An InitialTarget runs
+    before any other target of every project, so a non-Release request fails before it can build or restore anything.
+  -->
+  <Target Name="ClmForbidNonReleaseConfiguration" Condition="'$(Configuration)' != 'Release'">
+    <Error Code="RELEASEONLY" Text="Configuration '$(Configuration)' is forbidden: this repository builds Release only. Pass -p:Configuration=Release (or -c Release)." />
+  </Target>
 
   <!--
     The version checks, on the STL ring pattern (STL: RINGVERSION in its Directory.Build.targets, V2-V4 of

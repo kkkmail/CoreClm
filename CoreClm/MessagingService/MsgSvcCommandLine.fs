@@ -97,9 +97,5 @@ module SvcCommandLine =
 
 
     let messagingServiceData =
-#if DEBUG
-        let logger = Logger.defaultValue
-#else
         let logger = Logger.releaseValue
-#endif
         Lazy<Result<MessagingWcfServiceData, WcfError>>(fun () -> tryGetMessagingServiceData logger)

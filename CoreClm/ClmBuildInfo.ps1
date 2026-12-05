@@ -9,6 +9,6 @@
 # PreBuild/IncrementBuildNumber.fsx writes it (together with CoreClm/Primitives/ClmAppVersion.fs): never hand-edit.
 # The root Directory.Build.targets fails the build (CLMVERSION) when this file and ClmAppVersion.fs disagree, and
 # (CLMSTLRING) when the CLM family or the DP family names a different STL slow ring than the one pinned here.
-[string] $global:clmBuildNumber = "7.0.161.1"
+[string] $global:clmBuildNumber = "8.0.161.1"
 [string] $global:softellectBuildNumber = "10.1.404.161"
 [string] $global:softellectDpBuildNumber = "1.0.161.1"

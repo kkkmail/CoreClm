@@ -11,6 +11,9 @@ Standalone MSBuild, Release, x64, from the repository root, with `-restore`:
 "C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe" CoreClm/CoreClm.slnx -restore -p:Configuration=Release -p:Platform=x64 -nologo -v:m
 ```
 
+- **Release only, ever.** There is no Debug configuration: never build, test or probe Debug, and never add a Debug
+  `PropertyGroup`, a `<Configurations>` list or a Debug solution configuration. The root `Directory.Build.targets`
+  fails any other configuration with `RELEASEONLY`.
 - A narrow check builds one project the same way: name its `.fsproj` instead of the solution. Each build gate's
   `builds:` names what it compiles: `CoreClm/CoreClm.slnx`, `CoreClm/ClmTests/ClmTests.fsproj`,
   `CoreClm/FredholmSolverTests/FredholmSolverTests.fsproj`.

@@ -25,6 +25,12 @@ Standalone MSBuild, Release, x64, from the repository root:
 ```
 
 - .NET 10 (`global.json`: SDK 10.0.400, latest patch), F# with FSharp.Core derived from the pinned STL slow ring.
+- **Release only, ever** (operator ruling 2026-12-05, as in STL). There is no Debug configuration: every build, test,
+  pack and publish command passes `-p:Configuration=Release` (`-c Release`), never Debug, not even as a throwaway
+  compile probe. No project declares a Debug `PropertyGroup` or a `<Configurations>` list, and both solutions declare
+  Release only (`<BuildType Name="Release" />` in `CoreClm.slnx`) - never add Debug back. The root
+  `Directory.Build.props` sets `<Configurations>Release</Configurations>` and defaults `$(Configuration)` to Release;
+  the root `Directory.Build.targets` fails any other configuration with `RELEASEONLY` before anything else runs.
 - The root `Directory.Build.props` defaults `$(Platform)` to x64 (`AnyCPU` is never a build configuration) and reads
   every version (below); the root `Directory.Build.targets` holds every package version and the version checks.
 - **`DbData` compiles against a live database.** Its SQLProvider type providers open
@@ -51,7 +57,8 @@ Standalone MSBuild, Release, x64, from the repository root:
 ## Versions
 
 The CLM family version is `<major>.<minor>.<stl-slow-ring-build>.<clm-build>`, on the pattern of STL's Bird, VPN, VNC
-and DP families: the third slot names the STL slow ring CLM is compiled against. Every assembly carries it.
+and DP families: the third slot names the STL slow ring CLM is compiled against. Every assembly carries it. The family
+is 8.0 (operator ruling 2026-12-05).
 
 - **One source.** `CoreClm/ClmBuildInfo.ps1` holds the CLM version and both STL pins; the root
   `Directory.Build.props` reads `$(ClmVersion)`, `$(SoftellectSlowRingVersion)` and `$(SoftellectDpVersion)` out of
@@ -59,6 +66,8 @@ and DP families: the third slot names the STL slow ring CLM is compiled against.
   `PreBuild/IncrementBuildNumber.fsx` writes both files; never edit either by hand.
 - **Bump the CLM counter:** delete `CoreClm/.clm-version-update-lock`, then `dotnet fsi PreBuild/IncrementBuildNumber.fsx`.
   A build never bumps: while the lock is missing every project refuses to compile (`BUMPPENDING`).
+- **Change the family** (`<major>.<minor>`): the operator sets `clmFamilyMajor` / `clmFamilyMinor` in
+  `PreBuild/IncrementBuildNumber.fsx`, deletes the lock and runs the bump; a family change resets the counter to 1.
 - **Move to the newest STL:** `dotnet fsi PreBuild/IncrementBuildNumber.fsx stl`. It pins the newest slow ring in
   `../Packages` that holds every pinned id, and the newest DP family built against that same ring, then resets the CLM
   counter to 1 (as an STL system bump resets STL's families). Then build with `-restore`.
@@ -66,7 +75,8 @@ and DP families: the third slot names the STL slow ring CLM is compiled against.
   `CLMVERSION` - a version could not be read, or the mirror and `ClmAppVersion.fs` disagree; `CLMSTLRING` - the CLM
   family or the DP pin names another STL slow ring than the one pinned.
 - `Primitives.VersionInfo.VersionNumberValue` (`7.0.5.01`) is NOT this version: it is the data identity that names
-  the database and working folders (`clm705_01`), and moves only when stored data does.
+  the database and working folders (`clm705_01`), and moves only when stored data does. The family moving to 8 did
+  not move it.
 
 ## Tests
 
