@@ -51,8 +51,8 @@ module EeInfCharts =
             match p.allChartData |> List.tryHead |> Option.bind (fun e -> e.substanceData) with
             | Some d ->
                 // Axes are swapped.
-                let x = p.initData.baseData.domain2D.infDomain.points.value
-                let y = p.initData.baseData.domain2D.eeDomain.points.value
+                let x = p.initData.baseData.domain2D.infDomain.pointValues
+                let y = p.initData.baseData.domain2D.eeDomain.pointValues
                 let u = d.protocell.toMatrix().value
 
                 let surface =
@@ -68,9 +68,9 @@ module EeInfCharts =
 
         member _.eeChart() =
             let chart = getEeChart()
-            File.WriteAllText(chart.fileName.value, chart.textContent)
+            File.WriteAllText(chart.fileName.value, chart.textContent.value)
 
         member _.uChart() =
             match getUChart() with
-            | Some chart -> File.WriteAllText(chart.fileName.value, chart.textContent)
+            | Some chart -> File.WriteAllText(chart.fileName.value, chart.textContent.value)
             | None -> ()

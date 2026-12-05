@@ -24,7 +24,7 @@ module SolverRunnerErrors =
     //        }
 
     //type OnSaveChartsError =
-    //    | SendChartMessageErr of (MessagingClientId * RunQueueId * MessagingError)
+    //    | SendChartMessageErr of (MessagingClientId * RunQueueId * MsgError)
 
 
     //type OnUpdateProgressError =

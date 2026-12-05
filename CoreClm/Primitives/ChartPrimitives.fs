@@ -56,7 +56,7 @@ module ChartPrimitives =
 
     let getChart fileName d ch =
         {
-            textContent = toEmbeddedHtmlWithDescription d ch
+            textContent = toEmbeddedHtmlWithDescription d ch |> FileTextContent
             fileName = fileName
         }
         //|> HtmlChart

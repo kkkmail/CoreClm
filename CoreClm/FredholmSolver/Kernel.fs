@@ -26,6 +26,18 @@ module Kernel =
     /// Equidistant grid is used to reduce the number of multiplications.
     type Domain
         with
+        /// The grid nodes as double. Softellect.Math types a coordinate as Scalar; this kernel computes in double.
+        member d.pointValues : double[] = d.points.value |> Array.map _.value
+
+        /// The grid nodes as a double vector, for the element-wise products with a matrix of values.
+        member d.doublePoints : Vector<double> = d.pointValues |> Vector
+
+        /// The grid step as double.
+        member d.stepValue : double = d.step.value
+
+        /// The width of the domain range as double.
+        member d.rangeValue : double = d.domainRange.range.value
+
         member private d.integralValue xSize (v : SparseValue<double>) =
             match v.i = 0, v.i = xSize with
             | true, false -> 0.5 * v.value1D
@@ -37,11 +49,11 @@ module Kernel =
         member d.integrateValues (v : SparseArray<double>) =
             let len = d.noOfIntervals.value
             let sum = v.value |> Array.map (fun e -> d.integralValue len e) |> Array.sum
-            sum * d.step
+            sum * d.stepValue
 
         /// Number of points is (noOfIntervals + 1).
         static member create (noOfIntervals, minValue, maxValue) =
-            Domain.create(DomainIntervals noOfIntervals, { minValue = minValue; maxValue = maxValue })
+            Domain.create(DomainIntervals noOfIntervals, { minValue = Scalar minValue; maxValue = Scalar maxValue })
 
 
     /// Data that describes a rectangle in ee * inf space.
@@ -52,7 +64,7 @@ module Kernel =
         member d.eeDomain = d.d0
         member d.infDomain = d.d1
 
-        member private d.normalize v = v * d.eeDomain.step * d.infDomain.step
+        member private d.normalize v = v * d.eeDomain.stepValue * d.infDomain.stepValue
 
         member private _.integralValue xSize ySize (v : SparseValue2D<double>) =
             match v.i = 0, v.j = 0, v.i = xSize, v.j = ySize with
@@ -81,8 +93,8 @@ module Kernel =
             retVal
 
         member d.integrateValues (a : SparseArray2D<double>) =
-            let len1 = d.eeDomain.points.value.Length - 1
-            let len2 = d.infDomain.points.value.Length - 1
+            let len1 = d.eeDomain.pointValues.Length - 1
+            let len2 = d.infDomain.pointValues.Length - 1
             let integralValue = d.integralValue len1 len2
             let sum = a.value |> Array.map integralValue |> Array.sum
             let retVal = sum |> d.normalize
@@ -90,8 +102,8 @@ module Kernel =
 
         member private d.integrateValues (a : SparseArray2D<double>, b : LinearMatrix<double>) =
             let bValue = b.getValue
-            let len1 = d.eeDomain.points.value.Length - 1
-            let len2 = d.infDomain.points.value.Length - 1
+            let len1 = d.eeDomain.pointValues.Length - 1
+            let len2 = d.infDomain.pointValues.Length - 1
             let integralValue = d.integralValue len1 len2
             let sum = a.value |> Array.map (fun e -> (integralValue e) * (bValue e.i e.j) ) |> Array.sum
             let retVal = sum |> d.normalize
@@ -194,8 +206,8 @@ module Kernel =
 
             if norm > 0.0
             then
-                let mx = (d.integrateValues (d.eeDomain.points * a)) / norm
-                let my = (d.integrateValues (a * d.infDomain.points)) / norm
+                let mx = (d.integrateValues (d.eeDomain.doublePoints * a)) / norm
+                let my = (d.integrateValues (a * d.infDomain.doublePoints)) / norm
                 (mx, my)
             else (0.0, 0.0)
 
@@ -205,8 +217,8 @@ module Kernel =
 
             if norm > 0L
             then
-                let mx = (d.eeDomain.points * b).total() / (double norm)
-                let my = (b * d.infDomain.points).total() / (double norm)
+                let mx = (d.eeDomain.doublePoints * b).total() / (double norm)
+                let my = (b * d.infDomain.doublePoints).total() / (double norm)
                 (mx, my)
             else (0.0, 0.0)
 
@@ -216,8 +228,8 @@ module Kernel =
             if norm > 0.0
             then
                 let mx, my = d.mean a
-                let m2x = (d.integrateValues (d.eeDomain.points * (d.eeDomain.points * a))) / norm
-                let m2y = (d.integrateValues ((a * d.infDomain.points) * d.infDomain.points)) / norm
+                let m2x = (d.integrateValues (d.eeDomain.doublePoints * (d.eeDomain.doublePoints * a))) / norm
+                let m2y = (d.integrateValues ((a * d.infDomain.doublePoints) * d.infDomain.doublePoints)) / norm
                 (Math.Max(m2x - mx * mx, 0.0) |> Math.Sqrt, Math.Max(m2y - my * my, 0.0) |> Math.Sqrt)
             else (0.0, 0.0)
 
@@ -228,8 +240,8 @@ module Kernel =
             if norm > 0L
             then
                 let mx, my = d.mean a
-                let m2x = (d.eeDomain.points * (d.eeDomain.points * b)).total() / (double norm)
-                let m2y = ((b * d.infDomain.points) * d.infDomain.points).total() / (double norm)
+                let m2x = (d.eeDomain.doublePoints * (d.eeDomain.doublePoints * b)).total() / (double norm)
+                let m2y = ((b * d.infDomain.doublePoints) * d.infDomain.doublePoints).total() / (double norm)
                 (Math.Max(m2x - mx * mx, 0.0) |> Math.Sqrt, Math.Max(m2y - my * my, 0.0) |> Math.Sqrt)
             else (0.0, 0.0)
 
@@ -241,17 +253,17 @@ module Kernel =
         static member defaultDomainRange =
             {
                 r0 = DomainRange.defaultValue
-                r1 = { minValue = 0.0; maxValue = InfMaxValue.defaultValue.value }
+                r1 = { minValue = Scalar 0.0; maxValue = Scalar InfMaxValue.defaultValue.value }
             }
 
         static member defaultRanges =
             [|
-                Domain2D.defaultDomainRange.r0.minValue
-                Domain2D.defaultDomainRange.r0.maxValue
-                Domain2D.defaultDomainRange.r1.minValue
-                Domain2D.defaultDomainRange.r1.maxValue
+                Domain2D.defaultDomainRange.r0.minValue.value
+                Domain2D.defaultDomainRange.r0.maxValue.value
+                Domain2D.defaultDomainRange.r1.minValue.value
+                Domain2D.defaultDomainRange.r1.maxValue.value
             |]
-        member d.ranges = [| d.eeDomain.points.value[0]; Array.last d.eeDomain.points.value; d.infDomain.points.value[0]; Array.last d.infDomain.points.value |]
+        member d.ranges = [| d.eeDomain.pointValues[0]; Array.last d.eeDomain.pointValues; d.infDomain.pointValues[0]; Array.last d.infDomain.pointValues |]
 
         // static member create (noOfIntervals, l2) =
         //     let eeDomain = Domain.create (noOfIntervals, Domain2D.eeMinValue, Domain2D.eeMaxValue)
@@ -431,7 +443,7 @@ module Kernel =
 
     /// We want (2 / 3) of the domain range to scale to 1.0.
     let twoThirdInfScale (d : Domain2D) =
-        let one = (2.0 / 3.0) * d.infDomain.domainRange.range
+        let one = (2.0 / 3.0) * d.infDomain.rangeValue
         let scale = 1.0 / one
         scale
 
@@ -718,20 +730,20 @@ module Kernel =
             match e with
             | DifferentialEvolution ->
                 let domain = data.domainParams.domain()
-                let mean = domain.points.value[i]
+                let mean = domain.pointValues[i]
                 let ef = data.epsFuncValue.epsFunc domain
-                let epsFunc x = (ef.invoke domain x) * domain.domainRange.range / 2.0
+                let epsFunc x = (ef.invoke domain x) * domain.rangeValue / 2.0
                 let f x : double = exp (- pown ((x - mean) / (epsFunc x)) 2)
-                let values = domain.points.value |> Array.map f |> SparseArray<double>.create data.zeroThreshold
+                let values = domain.pointValues |> Array.map f |> SparseArray<double>.create data.zeroThreshold
                 let norm = domain.integrateValues values
                 let p = values.value |> Array.map (fun v -> { v with value1D = v.value1D / norm }) |> SparseArray.SparseArray |> MutationProbability
                 p
             | DiscreteEvolution ->
                 let domain = data.domainParams.domain()
                 let ef = data.epsFuncValue.epsFunc domain
-                let epsFunc (i1 : int) = (ef.invoke domain domain.points.value[i1]) * ( double domain.points.value.Length) / 2.0
+                let epsFunc (i1 : int) = (ef.invoke domain domain.pointValues[i1]) * ( double domain.pointValues.Length) / 2.0
                 let f (i1 : int) : double = exp (- pown ((double (i1 - i)) / (epsFunc i1)) 2)
-                let values = domain.points.value |> Array.mapi (fun i1 _ -> f i1) |> SparseArray<double>.create data.zeroThreshold
+                let values = domain.pointValues |> Array.mapi (fun i1 _ -> f i1) |> SparseArray<double>.create data.zeroThreshold
                 let norm = values.total()
                 let p = values.value |> Array.map (fun v -> { v with value1D = v.value1D / norm }) |> SparseArray.SparseArray |> MutationProbability
                 p
@@ -776,8 +788,8 @@ module Kernel =
 
         static member create (e : EvolutionType) (data : MutationProbabilityParams2D) =
             let domain2D = data.domain2D()
-            let eeMu = domain2D.eeDomain.points.value
-            let infMu = domain2D.infDomain.points.value
+            let eeMu = domain2D.eeDomain.pointValues
+            let infMu = domain2D.infDomain.pointValues
 
             // These are the values where integration by (x, y) should yield 1 for each (x1, y1).
             // So [][] is by (x1, y1) and the underlying SparseArray2D is by (x, y).
@@ -847,7 +859,7 @@ module Kernel =
                 eeInfDomainRange =
                     {
                         r0 = DomainRange.defaultValue
-                        r1 = { minValue = 0.0; maxValue = InfMaxValue.defaultValue.value }
+                        r1 = { minValue = Scalar 0.0; maxValue = Scalar InfMaxValue.defaultValue.value }
                     }
                 zeroThreshold = ZeroThreshold.defaultValue
                 epsEeFuncValue = EpsFuncValue.ScalarEps Eps0.defaultValue
@@ -944,8 +956,8 @@ module Kernel =
             let kaFunc = p.kaFuncValue.kaFunc domain2D
 
             let ka =
-                domain2D.eeDomain.points.value
-                |> Array.map (fun x -> domain2D.infDomain.points.value |> Array.map (fun y -> kaFunc.invoke domain2D x y))
+                domain2D.eeDomain.pointValues
+                |> Array.map (fun x -> domain2D.infDomain.pointValues |> Array.map (fun y -> kaFunc.invoke domain2D x y))
                 |> Matrix
 
             let kernel = mp4.xy_x1y1 * ka |> Kernel
@@ -977,8 +989,8 @@ module Kernel =
 
         static member create (d : Domain2D) (g : GammaFuncValue) : Gamma =
             let gamma =
-                d.eeDomain.points.value
-                |> Array.map (fun a -> d.infDomain.points.value |> Array.map (fun b -> (g.gammaFunc d).invoke d a b))
+                d.eeDomain.pointValues
+                |> Array.map (fun a -> d.infDomain.pointValues |> Array.map (fun b -> (g.gammaFunc d).invoke d a b))
                 |> Matrix
                 |> Gamma
 
@@ -1067,5 +1079,5 @@ module Kernel =
         static member withEps0 eps0 p = { p with kernelParams = p.kernelParams |> KernelParams.withEps0 eps0 }
         static member withGamma0 gamma0 p = { p with gammaFuncValue = p.gammaFuncValue |> GammaFuncValue.withGamma0 gamma0 }
         static member withDomainIntervals d p = { p with kernelParams = p.kernelParams |> KernelParams.withDomainIntervals d }
-        static member withInfMaxValue (InfMaxValue infMaxValue) p = { p with kernelParams.eeInfDomainRange.r1.maxValue = infMaxValue }
+        static member withInfMaxValue (InfMaxValue infMaxValue) p = { p with kernelParams.eeInfDomainRange.r1.maxValue = Scalar infMaxValue }
         static member withGlobalAsymmetryFactor a p = { p with gammaFuncValue = p.gammaFuncValue |> GammaFuncValue.withGlobalAsymmetryFactor a }

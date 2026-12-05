@@ -1,0 +1,104 @@
+{
+  "agent": "claude-code",
+  "agents": {
+    "claude-code": {
+      "path": "%USERPROFILE%/.local/bin/claude.exe"
+    },
+    "openai-codex": {
+      "path": "C:/OpenAI/Codex/npm-prefix/codex.cmd"
+    },
+    "kimi": {
+      "path": "%USERPROFILE%/.kimi-code/bin/kimi.exe"
+    }
+  },
+  "tool_agents": {
+    "spec_writer": {
+      "console": false,
+      "spec_author": "default",
+      "feature_list": "default",
+      "section_planner": "default",
+      "claim_checker": "default",
+      "gate_keeper": "default",
+      "gate_author": "default",
+      "handoff_verifier": "default"
+    },
+    "multistep": {
+      "console": false,
+      "code_judge": "default",
+      "architecture_critic": "default",
+      "reuse_critic": "default",
+      "build_repair": "default",
+      "resolver": "default",
+      "postmortem": "default",
+      "postmortem_reviewer": "default",
+      "merge_contract_worker": "default",
+      "rename_contract_worker": "default",
+      "retire_contract_worker": "default",
+      "add_contract_worker": "default",
+      "modify_contract_worker": "default",
+      "add_component_worker": "default",
+      "implement_contract_worker": "default",
+      "implement_worker": "default",
+      "add_red_worker": "default",
+      "close_red_worker": "default",
+      "wire_worker": "default",
+      "wire_ui_worker": "default"
+    }
+  },
+  "specs_root": "specs/",
+  "spec_naming": {
+    "regex": "^\\d{3,5}(-\\d{2})?(-\\d{2})?$"
+  },
+  "ticket_policy": {
+    "required": false,
+    "format_regex": null
+  },
+  "escalation": {
+    "max_files_changed": 200,
+    "max_bytes_changed": 20971520
+  },
+  "commit_format": {
+    "subject_template": "{ticket_or_spec_number}-{phase}: {message}",
+    "max_subject_length": 72,
+    "include_co_author_trailer": true,
+    "missing_ticket_token": "NO-TICKET"
+  },
+  "gate_policy": {
+    "retry_budget": 1,
+    "baseline_source": "checkpoint_record",
+    "build_repair_max_attempts": 4
+  },
+  "gate_keeper": {
+    "confidence_threshold": "default"
+  },
+  "gate_runner": {
+    "default_silent_for_seconds": 1800,
+    "build_slow_silent_for_seconds": 3600
+  },
+  "gates_curator": {
+    "auto_offer_exclusions": []
+  },
+  "spec_defaults": {
+    "gates_policy": "seam"
+  },
+  "data_version": 9,
+  "slice_width": 4,
+  "max_arc_wall_seconds": 1209600,
+  "census": {
+    "reach_attribute": "Softellect.Sys.ReflectionReachAttribute",
+    "regenerate": {
+      "msbuild": "C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe",
+      "solutions": [
+        "CoreClm/CoreClm.slnx"
+      ],
+      "dotnet": "C:/Program Files/dotnet/dotnet.exe",
+      "sdk": "C:/Program Files/dotnet/sdk/10.0.404",
+      "jobs": "auto",
+      "test_census_gates": [
+        "fredholm-unit",
+        "clm-tests"
+      ],
+      "timeout_seconds": 3600
+    }
+  }
+}

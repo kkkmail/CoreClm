@@ -185,11 +185,11 @@ module EeInfChartData =
         let n = int64 md.intModelParams.eeInfModelParams.numberOfMolecules.value
         let u = v.protocell.value
         let total = u.total()
-        let inv = md.invariant v
+        let inv = (md.invariant v).value
         let mean = md.model.mean v
-        let mEe, mInf = mean.x0, mean.x1
+        let mEe, mInf = mean.x0.value, mean.x1.value
         let stdDev = md.model.stdDev v
-        let sEe, sInf = stdDev.x0, stdDev.x1
+        let sEe, sInf = stdDev.x0.value, stdDev.x1.value
 
         {
             eeStatData =

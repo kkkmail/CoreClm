@@ -1,0 +1,12 @@
+# clm
+
+The CLM chiral-symmetry-breaking model and its service layer: `Primitives`, `ClmSys`, `Clm`, `ClmImpure`,
+`ClmGenerator`, `ClmDefaults`, `DbData`, `Model`, `NoSql`, `ServiceProxy`, `ContGen*`, `SolverRunner`. They take the
+Softellect (STL) libraries and the STL DP family as packages.
+
+- `clm-test-build` builds `CoreClm/ClmTests/ClmTests.fsproj` Release x64, which builds `Clm`, `Model`, `DbData`,
+  `ClmSys` and `Primitives` with it. It compiles `DbData`, so it needs the `clm705_01` database (see
+  `.gates/.gates-md`). The heads (`ContGen*`, `ClmDefaults`, `SolverRunner`, `ServiceProxy`) are compiled only by
+  `clm-solution-build`.
+- `clm-tests` runs `ClmTests` over what `clm-test-build` produced. Its facts load model data out of `clm705_01`, so it
+  is an integration suite (`qualifier: integration`) and needs that database at run time too.

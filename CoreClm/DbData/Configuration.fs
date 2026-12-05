@@ -35,15 +35,14 @@ module Configuration =
     //let workerNodeConnectionStringKey = ConfigKey "WorkerNodeService"
 
 
-    let private getConnectionString fileName connKey defaultValue =
+    /// STL's ConnectionString door refuses an empty entry, so a blank setting falls back to the default here too.
+    let private getConnectionString (fileName : FileName) connKey (defaultValue : string) =
         match AppSettingsProvider.tryCreate fileName with
         | Ok provider ->
             match provider.tryGetConnectionString connKey with
-            | Ok (Some EmptyString) -> defaultValue
             | Ok (Some s) -> s
-            | _ -> defaultValue
-        | _ -> defaultValue
-        |> ConnectionString
+            | _ -> ConnectionString defaultValue
+        | _ -> ConnectionString defaultValue
 
 
     let private getContGenConnectionStringImpl() = getConnectionString appSettingsFile contGenConnectionStringKey ContGenConnectionStringValue

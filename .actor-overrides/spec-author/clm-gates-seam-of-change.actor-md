@@ -1,0 +1,25 @@
++++
+id = "clm-gates-seam-of-change"
+kind = "constraint"
+variant = "default"
+title = "A step runs only the gates that cover the seam of its change"
+severity = "must"
++++
+These rules bind every step's `required_gates`, `gate_selection` and `acceptance` in this repository. ASG's seam
+check (`gates_policy: seam`, which `.specrc` sets on every new spec) refuses a whole suite or an unselected red, and
+ASG's own rule keeps every whole filterable suite out of the arc. Each step runs:
+
+- **The narrowest build that compiles every project owning an edited file.** `fredholm-test-build` compiles
+  `FredholmSolver`, `FredholmSolverTests`, `Analytics`, `Clm`, `ClmSys` and `Primitives`; `clm-test-build` compiles
+  `ClmTests`, `Clm`, `Model`, `DbData`, `ClmSys` and `Primitives`; `clm-solution-build` compiles everything, and is the
+  only build of the heads (`ContGen*`, `ClmDefaults`, `SolverRunner`, `ServiceProxy`, `NoSql`, `Gillespie`, the
+  Fredholm and Poisson runners, the samples) and of a change to the build infrastructure (`Directory.Build.*`,
+  `global.json`, `nuget.config`, `PreBuild/`, `CoreClm/ClmBuildInfo.ps1`). If a narrow build alone covers the step,
+  drop the wide one; if it does not, drop the narrow one. Never both.
+- **The suites that hold its own facts, and the facts of the code it changes.** No other suite runs.
+  `fredholm-unit` covers `FredholmSolver`; `clm-tests` (an integration suite that reads `clm705_01`) runs only on a
+  step that edits its files, carries or closes its red, or changes the model loading whose facts it holds.
+- **The build each test gate names** (`requires_build_of`, its test project). The covering build runs first: every
+  suite runs `dotnet test --no-build`.
+- **Each suite selects classes,** `<Namespace>.<Class>` (`FredholmSolverTests.PoissonTests`,
+  `ClmTests.ModelTests`), never the whole suite.

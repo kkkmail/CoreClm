@@ -1,0 +1,25 @@
+name: clm-test-build
+description: "MSBuild CoreClm/ClmTests/ClmTests.fsproj Release x64 with -restore, which builds Clm, Model, DbData, ClmSys and Primitives with it; ASG runs a gate command without a shell, so one project is the whole command. Compiles DbData, whose SQLProvider type providers open the clm705_01 database at compile time."
+kind: command
+phase: build
+qualifier: build
+command: '"C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe" CoreClm/ClmTests/ClmTests.fsproj -restore -p:Configuration=Release -p:Platform=x64 -nologo -v:m'
+requires_path: ["CoreClm/ClmTests/ClmTests.fsproj"]
+pass_when:
+  exit_code: 0
+  stdout_match: '(?s)^(?!.*: error ).*$'
+runtime_estimate_seconds: 900
+tags: [build, clm]
+applies_to:
+  - paths:
+      - "CoreClm/ClmTests/**"
+      - "CoreClm/Clm/**"
+      - "CoreClm/Model/**"
+      - "CoreClm/DbData/**"
+      - "CoreClm/ClmSys/**"
+      - "CoreClm/Primitives/**"
+      - "CoreClm/ClmBuildInfo.ps1"
+      - "Directory.Build.props"
+      - "Directory.Build.targets"
+      - ".gates/clm/clm-test-build.gates"
+builds: ["CoreClm/ClmTests/ClmTests.fsproj"]

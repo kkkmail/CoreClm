@@ -1,0 +1,13 @@
+# fredholm
+
+The Fredholm / Poisson solver of the ee * inf model: `FredholmSolver`, its heads `FredholmRunner`,
+`PoissonSolverRunner` and `PoissonSolverRunner2`, and `FredholmSolverTests`. It builds on `Analytics`, `Clm`,
+`ClmSys` and `Primitives`, and takes `Softellect.Math`, `Softellect.Analytics` and the STL DP family as packages. It
+does not compile `DbData`, so neither gate here needs a database.
+
+- `fredholm-test-build` builds `CoreClm/FredholmSolverTests/FredholmSolverTests.fsproj` Release x64, which builds
+  `FredholmSolver`, `Analytics`, `Clm`, `ClmSys` and `Primitives` with it. The three runner heads are compiled only by
+  `clm-solution-build`.
+- `fredholm-unit` runs `FredholmSolverTests` over what `fredholm-test-build` produced: `PrimitivesTests`,
+  `ModelStringTests`, `OdeTests` (through the native OdePack interop), `PoissonGeneratorTests` and `PoissonTests`.
+  `PoissonTests` holds most of the suite's facts and its long evolutions; select its classes, never the whole suite.

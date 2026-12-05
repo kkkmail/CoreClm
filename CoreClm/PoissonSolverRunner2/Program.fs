@@ -5,6 +5,8 @@ open FredholmSolver.Common
 open FredholmSolver.Solver
 open FredholmSolver.PoissonSolver2
 open Softellect.Sys.ExitErrorCodes
+open Softellect.Sys.Hosting.ServiceHost
+open Softellect.Math.Primitives
 open Softellect.DistributedProcessing.SolverRunner.Implementation
 open Softellect.DistributedProcessing.SolverRunner.Program
 open Softellect.DistributedProcessing.Primitives.Common
@@ -25,8 +27,8 @@ module Program =
     let getEeData _ (c1 : ResultSliceData<PoissonChartData> list) (t : list<double>) =
         let data =
             [
-                { dataLabel = "ee mean" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = t[j]; y = e.resultData.statData.eeStatData.mean} ) }
-                { dataLabel = "ee stdDev" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = t[j]; y = e.resultData.statData.eeStatData.stdDev} ) }
+                { dataLabel = "ee mean" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = Scalar t[j]; y = Scalar e.resultData.statData.eeStatData.mean } ) }
+                { dataLabel = "ee stdDev" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = Scalar t[j]; y = Scalar e.resultData.statData.eeStatData.stdDev } ) }
             ]
         Some data
 
@@ -34,8 +36,8 @@ module Program =
     let getInfData _ (c1 : ResultSliceData<PoissonChartData> list) (t : list<double>) =
         let data =
             [
-                { dataLabel = "inf mean" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = t[j]; y = e.resultData.statData.infStatData.mean} ) }
-                { dataLabel = "inf stdDev" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = t[j]; y = e.resultData.statData.infStatData.stdDev} ) }
+                { dataLabel = "inf mean" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = Scalar t[j]; y = Scalar e.resultData.statData.infStatData.mean } ) }
+                { dataLabel = "inf stdDev" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = Scalar t[j]; y = Scalar e.resultData.statData.infStatData.stdDev } ) }
             ]
         Some data
 
@@ -51,7 +53,7 @@ module Program =
             let dataPoints =
                 domain2D.d0.points.value
                 |> List.ofArray
-                |> List.map (fun a -> { x = a; y = (g.gammaFunc domain2D).invoke domain2D a 0.0 })
+                |> List.map (fun a -> { x = a; y = Scalar ((g.gammaFunc domain2D).invoke domain2D a.value 0.0) })
 
             Logger.logTrace (fun () -> $"getGammaData - SphericalGamma, dataPoints: %A{dataPoints}")
             Some [ { dataLabel = "gamma" |> DataLabel; dataPoints = dataPoints }  ]
@@ -71,7 +73,7 @@ module Program =
             let dataPoints =
                 domain2D.d0.points.value
                 |> List.ofArray
-                |> List.map (fun a -> { x = a; y = (k.kaFunc domain2D).invoke domain2D a 0.0 })
+                |> List.map (fun a -> { x = a; y = Scalar ((k.kaFunc domain2D).invoke domain2D a.value 0.0) })
 
             Logger.logTrace (fun () -> $"getKaData - SphericalKa, dataPoints: %A{dataPoints}")
             Some [ { dataLabel = "ka" |> DataLabel; dataPoints = dataPoints } ]
@@ -125,7 +127,7 @@ module Program =
             | Ok o ->
                 if File.Exists(o.value) then
                     {
-                        binaryContent = File.ReadAllBytes(o.value)
+                        binaryContent = File.ReadAllBytes(o.value) |> FileByteContent
                         fileName = o
                     }
                     |> BinaryResult
@@ -182,8 +184,9 @@ module Program =
 
 
     [<EntryPoint>]
-    let main argv =
-        let retVal =
+    let main (argv : string[]) : int =
+        let commandLineArgs = CommandLineArgs argv
+        let retVal : ProcessExitCode =
             try
                 let chartGenerator : ResultGenerator<PoissonSolverData, SubstanceData, PoissonChartData> =
                     {
@@ -200,7 +203,7 @@ module Program =
                         getInitialData = _.getInitialData()
                         getProgressData = None
                         getInvariant = fun d _ x ->
-                            (double (d.model.invariant x)) / (double d.model.intModelParams.intInitParams.totalMolecules.value) |> RelativeInvariant
+                            (double (d.model.invariant x).value) / (double d.model.intModelParams.intInitParams.totalMolecules.value) |> RelativeInvariant
                         getOptionalFolder = fun _ _ -> None
                     }
 
@@ -215,12 +218,12 @@ module Program =
 
                 // Call solverRunnerMain<'D, 'P, 'X, 'C>
                 Logger.logInfo "Calling solverRunnerMain..."
-                solverRunnerMain<PoissonSolverData, PoissonProgressData, SubstanceData, PoissonChartData> poissonSolverId getUserProxy argv
+                solverRunnerMain<PoissonSolverData, PoissonProgressData, SubstanceData, PoissonChartData> poissonSolverId getUserProxy commandLineArgs
             with
             | e ->
                 Logger.logCrit($"Exception: %A{e}.")
-                CriticalError
+                ProcessExitCode CriticalError
 
         Logger.logInfo $"Completion code: %A{retVal}."
         // Console.ReadLine() |> ignore
-        retVal
+        retVal.value

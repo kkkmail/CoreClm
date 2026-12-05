@@ -157,7 +157,7 @@ module ModelGenerator =
         let proxy = GenerateAllProxy.create u coll so c
         let generateAll() = generateAll proxy
         let toError e = ClmTimerEventErr e
-        let i = TimerEventHandlerInfo<ClmError>.defaultValue toError generateAll "ModelGenerator - generateAll"
+        let i = TimerEventHandlerInfo<ClmError>.defaultValue toError generateAll (Softellect.Sys.Primitives.TimerHandlerName "ModelGenerator - generateAll")
         let h = TimerEventHandler i
         h.start()
         h

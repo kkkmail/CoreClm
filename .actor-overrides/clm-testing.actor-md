@@ -1,0 +1,20 @@
++++
+id = "clm-testing"
+kind = "constraint"
+variant = "default"
+title = "Tests"
+severity = "must"
++++
+The suites are xunit v3 on Microsoft.Testing.Platform (`global.json` `test.runner`). They run from the test project's
+folder, over what the build produced:
+
+```
+dotnet test --no-build -c Release -p:Platform=x64 --filter-method "<Namespace>.<Class>.*" --filter-method "<Namespace>.<Class>"
+```
+
+- Run the classes that hold the facts you edit and the facts of the code you change. A whole filterable suite never
+  runs inside an arc; whole suites are the operator's manual runs outside it. VSTest's `--filter` does not exist here.
+- `ClmTests` loads model data out of the `clm705_01` database: it is an integration suite, and a failure to open that
+  database is a host gap, not a test failure to fix in code.
+- A failure that names a missing native DLL (the OdePack interop of `OdeTests`) is a host gap: report it, and do not
+  patch code around it.

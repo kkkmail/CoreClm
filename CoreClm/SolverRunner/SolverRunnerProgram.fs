@@ -16,6 +16,7 @@ open Softellect.DistributedProcessing.SolverRunner.Primitives
 open Softellect.DistributedProcessing.SolverRunner.OdeSolver
 open Softellect.Sys.Primitives
 open Softellect.Sys.Core
+open Softellect.Sys.Hosting.ServiceHost
 //open Wolfram.NETLink
 open Plotly.NET
 open Giraffe.ViewEngine
@@ -40,12 +41,13 @@ module Program =
 
 
     [<EntryPoint>]
-    let main argv =
-        let retVal =
+    let main (argv : string[]) : int =
+        let commandLineArgs = CommandLineArgs argv
+        let retVal : ProcessExitCode =
             try
                 let chartGenerator =
                     {
-                        getResultData = fun _ t (x : double[]) -> failwith "getResultData is not implemented yet."
+                        getResultData = fun _ t (x : Softellect.Math.Primitives.Vector<double>) -> failwith "getResultData is not implemented yet."
                         generateResults = fun q d _ c -> None
                         generateDetailedResults = fun _ _ _ _ -> None
                     }
@@ -55,7 +57,7 @@ module Program =
 
                     let solverProxy =
                         {
-                            getInitialData = _.initialValues
+                            getInitialData = fun d -> Softellect.Math.Primitives.Vector d.initialValues
                             getProgressData = None
                             getInvariant = fun _ _ _ -> RelativeInvariant 1.0
                             getOptionalFolder = fun _ _ -> None
@@ -69,11 +71,11 @@ module Program =
 
                 // Call solverRunnerMain<'D, 'P, 'X, 'C>
                 printfn "Calling solverRunnerMain..."
-                solverRunnerMain<ClmSolverData, ClmProgressData, double[], ClmChartData> clmSolverId getUserProxy argv
+                solverRunnerMain<ClmSolverData, ClmProgressData, Softellect.Math.Primitives.Vector<double>, ClmChartData> clmSolverId getUserProxy commandLineArgs
             with
             | e ->
                 Console.WriteLine($"Exception: %A{e}.")
-                CriticalError
+                ProcessExitCode CriticalError
 
         Console.ReadLine() |> ignore
-        retVal
+        retVal.value

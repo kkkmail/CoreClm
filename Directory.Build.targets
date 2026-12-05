@@ -1,0 +1,115 @@
+<Project InitialTargets="ClmRequireVersions">
+
+  <!--
+    The version checks, on the STL ring pattern (STL: RINGVERSION in its Directory.Build.targets, V2-V4 of
+    PreBuild/Run-VersionGate.ps1). An InitialTarget, so restore fails too: an empty pin would otherwise restore the
+    lowest version in the feed.
+
+      CLMVERSION  a version could not be read out of CoreClm/ClmBuildInfo.ps1, or that mirror and the counter in
+                  CoreClm/Primitives/ClmAppVersion.fs disagree - one of them was hand-edited;
+      CLMSTLRING  the CLM family, or the pinned DP family, names an STL slow ring other than the one pinned - the
+                  pins were moved without `dotnet fsi PreBuild/IncrementBuildNumber.fsx stl`, which moves them together.
+  -->
+  <Target Name="ClmRequireVersions">
+    <PropertyGroup>
+      <_ClmAppVersionPath>$(MSBuildThisFileDirectory)CoreClm\Primitives\ClmAppVersion.fs</_ClmAppVersionPath>
+      <_ClmMajor>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ClmAppVersionPath)')), '(?&lt;=let\s+MajorVersion\s*=\s*)\d+').Value)</_ClmMajor>
+      <_ClmMinor>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ClmAppVersionPath)')), '(?&lt;=let\s+MinorVersion\s*=\s*)\d+').Value)</_ClmMinor>
+      <_ClmBuild>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ClmAppVersionPath)')), '(?&lt;=let\s+ClmBuildNumber\s*=\s*)\d+').Value)</_ClmBuild>
+      <_StlSlowBuild>$([System.Text.RegularExpressions.Regex]::Match('$(SoftellectSlowRingVersion)', '(?&lt;=^\d+\.\d+\.\d+\.)\d+$').Value)</_StlSlowBuild>
+      <_ClmNamedSlow>$([System.Text.RegularExpressions.Regex]::Match('$(ClmVersion)', '(?&lt;=^\d+\.\d+\.)\d+(?=\.\d+$)').Value)</_ClmNamedSlow>
+      <_DpNamedSlow>$([System.Text.RegularExpressions.Regex]::Match('$(SoftellectDpVersion)', '(?&lt;=^\d+\.\d+\.)\d+(?=\.\d+$)').Value)</_DpNamedSlow>
+      <_ClmComposed>$(_ClmMajor).$(_ClmMinor).$(_StlSlowBuild).$(_ClmBuild)</_ClmComposed>
+    </PropertyGroup>
+
+    <Error Code="CLMVERSION" Condition="'$(ClmVersion)' == ''" Text="No four-part clmBuildNumber found in CoreClm\ClmBuildInfo.ps1, which PreBuild/IncrementBuildNumber.fsx writes." />
+    <Error Code="CLMVERSION" Condition="'$(SoftellectSlowRingVersion)' == ''" Text="No four-part softellectBuildNumber found in CoreClm\ClmBuildInfo.ps1, which PreBuild/IncrementBuildNumber.fsx writes." />
+    <Error Code="CLMVERSION" Condition="'$(SoftellectDpVersion)' == ''" Text="No four-part softellectDpBuildNumber found in CoreClm\ClmBuildInfo.ps1, which PreBuild/IncrementBuildNumber.fsx writes." />
+    <Error Code="CLMVERSION" Condition="'$(_ClmMajor)' == '' Or '$(_ClmMinor)' == '' Or '$(_ClmBuild)' == ''" Text="CoreClm\Primitives\ClmAppVersion.fs lacks one of its MajorVersion, MinorVersion or ClmBuildNumber literals, which PreBuild/IncrementBuildNumber.fsx stamps." />
+    <Error Code="CLMSTLRING" Condition="'$(_ClmNamedSlow)' != '$(_StlSlowBuild)'" Text="The CLM family version $(ClmVersion) names STL slow ring $(_ClmNamedSlow), but the pinned STL slow ring is $(SoftellectSlowRingVersion). Run 'dotnet fsi PreBuild/IncrementBuildNumber.fsx stl'; it moves the pins and the family together." />
+    <Error Code="CLMSTLRING" Condition="'$(_DpNamedSlow)' != '$(_StlSlowBuild)'" Text="The pinned STL DP family $(SoftellectDpVersion) was built against STL slow ring $(_DpNamedSlow), but the pinned STL slow ring is $(SoftellectSlowRingVersion). Run 'dotnet fsi PreBuild/IncrementBuildNumber.fsx stl'; it pins a matching pair." />
+    <Error Code="CLMVERSION" Condition="'$(_ClmComposed)' != '$(ClmVersion)'" Text="CoreClm\Primitives\ClmAppVersion.fs composes $(_ClmComposed) but CoreClm\ClmBuildInfo.ps1 says $(ClmVersion). Both are written by PreBuild/IncrementBuildNumber.fsx; one of them was hand-edited." />
+  </Target>
+
+  <!--
+    The bump is asked for by DELETING CoreClm/.clm-version-update-lock and taken by a command, never by a build (the
+    STL rule): a bump taken inside a build would hand the projects evaluated before it one version and those after it
+    another. So nothing compiles while the lock is missing.
+  -->
+  <Target Name="ClmRefusePendingVersionBump" BeforeTargets="CoreCompile" Condition="!Exists('$(MSBuildThisFileDirectory)CoreClm\.clm-version-update-lock')">
+    <Error Code="BUMPPENDING" Text="CoreClm/.clm-version-update-lock is missing: a CLM bump was asked for and not taken. Run 'dotnet fsi PreBuild/IncrementBuildNumber.fsx' first; a build never bumps." />
+  </Target>
+
+  <!--
+    The ONE version of every package, on the STL pattern - no project carries a version number. Centrally managed
+    projects read these PackageVersion items directly; every other project gets its version from the Update below,
+    which is why this lives in .targets (an Update only reaches references already declared).
+
+    Third-party versions follow STL's own Directory.Build.targets: the Softellect.* packages depend on them, so a
+    lower version here is a downgrade (NU1605) and a different one is a second, untested combination.
+  -->
+  <ItemGroup>
+    <!-- STL slow ring. -->
+    <PackageVersion Include="Softellect.Analytics" Version="$(SoftellectSlowRingVersion)" />
+    <PackageVersion Include="Softellect.Math" Version="$(SoftellectSlowRingVersion)" />
+    <PackageVersion Include="Softellect.Messaging" Version="$(SoftellectSlowRingVersion)" />
+    <PackageVersion Include="Softellect.MessagingService" Version="$(SoftellectSlowRingVersion)" />
+    <PackageVersion Include="Softellect.Sys" Version="$(SoftellectSlowRingVersion)" />
+    <PackageVersion Include="Softellect.Wcf" Version="$(SoftellectSlowRingVersion)" />
+
+    <!-- STL DP family. -->
+    <PackageVersion Include="Softellect.DistributedProcessing.Core" Version="$(SoftellectDpVersion)" />
+    <PackageVersion Include="Softellect.DistributedProcessing.ModelGenerator" Version="$(SoftellectDpVersion)" />
+    <PackageVersion Include="Softellect.DistributedProcessing.SolverRunner" Version="$(SoftellectDpVersion)" />
+
+    <!-- An external sibling's package on nuget.org, not ours to version; the version STL pins. -->
+    <PackageVersion Include="Softellect.OdePackInterop" Version="10.0.100.29" />
+
+    <!-- Third party. -->
+    <PackageVersion Include="alglib.net" Version="3.19.0" />
+    <PackageVersion Include="Dapper" Version="2.1.66" />
+    <PackageVersion Include="FluentAssertions" Version="[7.2.0]" />
+    <PackageVersion Include="FSharp.Data" Version="8.2.0" />
+    <PackageVersion Include="log4net" Version="3.6.0" />
+    <PackageVersion Include="MathNet.Numerics" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="2.3.14" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
+    <PackageVersion Include="Microsoft.Windows.Compatibility" Version="10.0.15" />
+    <PackageVersion Include="Plotly.NET" Version="6.0.0" />
+    <PackageVersion Include="SQLite.Interop.dll" Version="1.0.103" />
+    <PackageVersion Include="SQLProvider" Version="1.5.35" />
+    <PackageVersion Include="System.Configuration.ConfigurationManager" Version="10.0.15" />
+    <PackageVersion Include="System.Data.SqlClient" Version="4.9.1" />
+    <PackageVersion Include="System.Data.SQLite.Core" Version="1.0.119" />
+    <PackageVersion Include="System.Formats.Asn1" Version="10.0.15" />
+    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.3" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' != 'true'">
+    <PackageReference Update="@(PackageVersion)" Version="%(PackageVersion.Version)" />
+  </ItemGroup>
+
+  <!--
+    CoreWCF's buildTransitive targets (reached through Softellect.Sys) add this attribute with `_Parameter1_IsLiteral`,
+    which the F# WriteCodeFragment cannot parse ("Unable to parse '1_IsLiteral' as an index"): it is why every project
+    once set GenerateAssemblyInfo=false, which also kept $(Version) off every assembly. It only switches on a C# source
+    generator, so an F# assembly loses nothing without it.
+  -->
+  <Target Name="ClmDropCoreWcfGeneratorAttribute" BeforeTargets="CoreGenerateAssemblyInfo" Condition="'$(Language)' == 'F#'">
+    <ItemGroup>
+      <AssemblyAttribute Remove="CoreWCF.EnableCoreWCFOperationInvokerGenerator" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    NU1510 says a framework-provided package need not be referenced explicitly. Here, as in STL, it is wrong: the
+    CoreWCF chain the Softellect.* packages bring pins vulnerable versions, and an explicit reference is the only
+    thing that raises them; removing it trades NU1510 for NU1903. In .targets so a project's own <NoWarn> cannot
+    overwrite it.
+  -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);NU1510</NoWarn>
+  </PropertyGroup>
+
+</Project>

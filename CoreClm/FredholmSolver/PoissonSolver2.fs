@@ -78,8 +78,8 @@ module PoissonSolver2 =
         let totalMolecules = model.intModelParams.intInitParams.totalMolecules.value
         let norm = 100.0 / (double totalMolecules) // Use values in %.
 
-        let eta = model.domain2D.eeDomain.points.value
-        let zeta = model.domain2D.infDomain.points.value
+        let eta = model.domain2D.eeDomain.pointValues
+        let zeta = model.domain2D.infDomain.pointValues
         let etaData = $"etaData = {(toWolframNotation eta)};{Nl}{Nl}"
         let zetaData = $"zetaData = {(toWolframNotation zeta)};{Nl}{Nl}"
         let k0Data = $"k0 = {(toWolframNotation k0)};{Nl}{Nl}"
@@ -153,7 +153,7 @@ module PoissonSolver2 =
 
     /// Outputs frame data as Wolfram m file.
     let outputFrameData (model : EeInfIntModel2) (p : PoissonInitialData) (substanceData : SubstanceData) i =
-        let w = getSolverWolframParams poissonSolverId
+        let w = poissonSolverId.solverWolframParams ()
         let name = model.intModelParams.eeInfModelParams.name
 
         match (FileName $@"{p.evolutionParam.dataFolder.value}\{(getNamePrefix name)}{i:D8}.m").tryGetFullFileName (Some w.wolframInputFolder) with
@@ -163,10 +163,10 @@ module PoissonSolver2 =
             | Ok() ->
                 let totalMolecules = model.intModelParams.intInitParams.totalMolecules.value
                 let norm = 100.0 / (double totalMolecules) // Use values in %.
-                let eta = model.domain2D.eeDomain.points.value
-                let zeta = model.domain2D.infDomain.points.value
+                let eta = model.domain2D.eeDomain.pointValues
+                let zeta = model.domain2D.infDomain.pointValues
                 let u = (substanceData.protocell.value.convert (fun e -> norm * (double e)))
-                let xyz = eta |> Array.mapi (fun i a -> zeta |> Array.mapi (fun j b -> [ a; b; u.map.Value |> Map.tryFind { i0 = i; i1 = j } |> Option.defaultValue 0.0 ])) |> Array.concat
+                let xyz = eta |> Array.mapi (fun i a -> zeta |> Array.mapi (fun j b -> [ a; b; u.map.Value |> Map.tryFind { i0 = GridIndex i; i1 = GridIndex j } |> Option.defaultValue 0.0 ])) |> Array.concat
                 let wolframData = $"{(toWolframNotation xyz)}{Nl}{Nl}"
                 File.WriteAllText(wolframFileName.value, wolframData)
             | Error e -> Logger.logError $"Error with file name: '{wolframFileName}', error: '{e}'"
@@ -175,7 +175,7 @@ module PoissonSolver2 =
 
     /// Outputs frame data as PNG.
     let outputFramePngData (model : EeInfIntModel2) (p : PoissonInitialData) (substanceData : SubstanceData) i =
-        let w = getSolverWolframParams poissonSolverId
+        let w = poissonSolverId.solverWolframParams ()
         let name = model.intModelParams.eeInfModelParams.name
 
         let n = $@"{p.evolutionParam.dataFolder.value}\{(getNamePrefix name)}{i:D8}"
@@ -190,13 +190,13 @@ module PoissonSolver2 =
             | Ok(), Ok() ->
                 let totalMolecules = model.intModelParams.intInitParams.totalMolecules.value
                 let norm = 100.0 / (double totalMolecules) // Use values in %.
-                let eta = model.domain2D.eeDomain.points.value
-                let zeta = model.domain2D.infDomain.points.value
+                let eta = model.domain2D.eeDomain.pointValues
+                let zeta = model.domain2D.infDomain.pointValues
                 let u = (substanceData.protocell.value.convert (fun e -> norm * (double e)))
 
                 let xyz =
                     eta
-                    |> Array.mapi (fun i a -> zeta |> Array.mapi (fun j b -> { x = a; y = b; z = u.tryFind { i0 = i; i1 = j } |> Option.defaultValue 0.0 } : Primitives.DataPoint3D))
+                    |> Array.mapi (fun i a -> zeta |> Array.mapi (fun j b -> { x = Scalar a; y = Scalar b; z = Scalar (u.tryFind { i0 = GridIndex i; i1 = GridIndex j } |> Option.defaultValue 0.0) } : Primitives.DataPoint3D))
                     |> Array.concat
                     |> List.ofArray
 
@@ -215,7 +215,7 @@ module PoissonSolver2 =
 
 
     let outputAnimation (model : EeInfIntModel2) (p : PoissonInitialData) =
-        let w = getSolverWolframParams poissonSolverId
+        let w = poissonSolverId.solverWolframParams ()
         let name = model.intModelParams.eeInfModelParams.name
 
         // p.evolutionParam.framesFolder does not contain Wolfram output folder.
@@ -225,7 +225,7 @@ module PoissonSolver2 =
 
         let d =
             {
-                filePrefix = getNamePrefix name
+                filePrefix = getNamePrefix name |> AnimationFilePrefix
                 framesFolder = framesFolder
                 frameExtension = FileExtension ".png"
                 outputFolder = outputFolder
@@ -236,7 +236,7 @@ module PoissonSolver2 =
             }
 
         Logger.logTrace (fun () -> $"Using animation data: '%A{d}'.")
-        let r = createAnimation d
+        let r = d.createAnimation ()
         Logger.logInfo $"Animation created wtih result: '%A{r}'."
         r
 
@@ -296,9 +296,9 @@ module PoissonSolver2 =
 
                 getSolverOutputParams = fun _ ->
                     {
-                        noOfOutputPoints = 2000
-                        noOfProgressPoints = 100
-                        noOfResultDetailedPoints = i.evolutionParam.noOfFrames
+                        noOfOutputPoints = NoOfOutputPoints 2000
+                        noOfProgressPoints = NoOfProgressPoints 100
+                        noOfResultDetailedPoints = i.evolutionParam.noOfFrames |> Option.map NoOfResultDetailedPoints
                     }
             }
 
@@ -310,7 +310,7 @@ module PoissonSolver2 =
     let poissonSolverRunner (p : PoissonSolverData) =
         let noOfEpochs = p.initialData.evolutionParam.noOfEpochs.value
         let psCount = p.initialData.intModelParams.eeInfModelParams.kernelParams.domainIntervals.value + 1
-        let ps = Random p.model.intModelParams.intInitParams.seedValue |> PoissonSampler.create int64
+        let ps = Random p.model.intModelParams.intInitParams.seedValue |> PoissonSampler.create _.value
 
         let ec =
             {
@@ -351,7 +351,7 @@ module PoissonSolver2 =
         let outputChart = outputChart writeLine
         let sw = Stopwatch.StartNew()
 
-        let ps = Random model.intModelParams.intInitParams.seedValue |> PoissonSampler.create int64
+        let ps = Random model.intModelParams.intInitParams.seedValue |> PoissonSampler.create _.value
 
         let ec =
             {
@@ -398,3 +398,27 @@ module PoissonSolver2 =
 
         // TODO kk:20231216 - Temporarily return this. Decide what to do with the return value. It is not really needed except for tests.
         startInv, endInv
+
+    /// The Wolfram input (.m) and output (.png) file names of one chart of a run. Was
+    /// Softellect.DistributedProcessing.SolverRunner.Implementation.tryGetWolframFileNames until STL dropped it (its
+    /// spec 0225); CLM was its only consumer.
+    let tryGetWolframFileNames (solverId : SolverId) (fullName : string) (FileSuffix fileSuffix) =
+        let w = solverId.solverWolframParams ()
+
+        let i = (FileName $"{fullName}__{fileSuffix}.m").tryGetFullFileName (Some w.wolframInputFolder)
+        let o = (FileName $"{fullName}__{fileSuffix}.png").tryGetFullFileName (Some w.wolframOutputFolder)
+
+        (i, o)
+
+
+    /// A Wolfram line plot of the series getData makes from a run's chart slices (oldest first). Was
+    /// Softellect.DistributedProcessing.SolverRunner.Implementation.getWolframChart until STL dropped it (its spec 0225).
+    let getWolframChart solverId d fullName (c : list<ResultSliceData<'C>>) fileSuffix getData =
+        match tryGetWolframFileNames solverId fullName fileSuffix with
+        | Ok i, Ok o ->
+            let c1 = c |> List.rev
+            let t = c1 |> List.map (fun e -> double e.t)
+            getData d c1 t |> Option.map (getListLinePlot i o ListLineParams.defaultValue)
+        | _ ->
+            Logger.logError $"getWolframChart - Cannot get data for: %A{fullName}."
+            None

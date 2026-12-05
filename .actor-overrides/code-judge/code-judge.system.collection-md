@@ -1,0 +1,10 @@
++++
+id = "code-judge.system"
+mode = "extend"
+base = "sha256:87be90bb6ec7227b2d1ea71a4a70c252eb1a2fa058433f9d1481409466f2abba"
++++
+- add heading "Project rules" at end
+- add clm-stl-packages at end
+- add clm-build at end
+- add clm-testing at end
+- add clm-gates at end

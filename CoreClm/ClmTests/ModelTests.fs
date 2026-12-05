@@ -10,7 +10,6 @@ open System
 open Microsoft.FSharp.NativeInterop
 open Softellect.OdePackInterop
 open Xunit
-open Xunit.Abstractions
 open FluentAssertions
 open DbData.DatabaseTypesDbo
 open DbData.DatabaseTypesClm

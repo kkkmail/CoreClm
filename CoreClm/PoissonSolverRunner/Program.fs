@@ -4,6 +4,7 @@ open System
 open FredholmSolver.Solver
 open FredholmSolver.PoissonSolver
 open Softellect.Sys.ExitErrorCodes
+open Softellect.Sys.Hosting.ServiceHost
 open Softellect.DistributedProcessing.SolverRunner.Implementation
 open Softellect.DistributedProcessing.SolverRunner.Program
 open Softellect.DistributedProcessing.Primitives.Common
@@ -24,7 +25,7 @@ module Program =
 
 
     let getWolframChart (q : RunQueueId) (d : PoissonSolverData) (c : list<ResultSliceData<PoissonChartData>>) =
-        let w = getSolverWolframParams poissonSolverId
+        let w = poissonSolverId.solverWolframParams ()
 
         match tryGetInputFileName w.wolframInputFolder d, tryGetOutputFileName w.wolframOutputFolder d with
         | Ok i, Ok o ->
@@ -33,8 +34,8 @@ module Program =
 
             let d =
                 [
-                    { dataLabel = "ee mean" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = t[j]; y = e.resultData.statData.eeStatData.mean} ) }
-                    { dataLabel = "ee stdDev" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = t[j]; y = e.resultData.statData.eeStatData.stdDev} ) }
+                    { dataLabel = "ee mean" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = Softellect.Math.Primitives.Scalar t[j]; y = Softellect.Math.Primitives.Scalar e.resultData.statData.eeStatData.mean } ) }
+                    { dataLabel = "ee stdDev" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = Softellect.Math.Primitives.Scalar t[j]; y = Softellect.Math.Primitives.Scalar e.resultData.statData.eeStatData.stdDev } ) }
                 ]
 
             getListLinePlot i o ListLineParams.defaultValue d
@@ -67,8 +68,9 @@ module Program =
 
 
     [<EntryPoint>]
-    let main argv =
-        let retVal =
+    let main (argv : string[]) : int =
+        let commandLineArgs = CommandLineArgs argv
+        let retVal : ProcessExitCode =
             try
                 let chartGenerator : ResultGenerator<PoissonSolverData, SubstanceIntData, PoissonChartData> =
                     {
@@ -99,11 +101,11 @@ module Program =
 
                 // Call solverRunnerMain<'D, 'P, 'X, 'C>
                 printfn "Calling solverRunnerMain..."
-                solverRunnerMain<PoissonSolverData, PoissonProgressData, SubstanceIntData, PoissonChartData> poissonSolverId getUserProxy argv
+                solverRunnerMain<PoissonSolverData, PoissonProgressData, SubstanceIntData, PoissonChartData> poissonSolverId getUserProxy commandLineArgs
             with
             | e ->
                 Console.WriteLine($"Exception: %A{e}.")
-                CriticalError
+                ProcessExitCode CriticalError
 
         // Console.ReadLine() |> ignore
-        retVal
+        retVal.value

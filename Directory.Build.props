@@ -1,0 +1,69 @@
+<Project>
+
+  <!--
+    The $(Platform) default, on the Softellect (STL) pattern: AnyCPU is not used in this repository, x64 everywhere.
+    It must live here, evaluated BEFORE the SDK applies its AnyCPU default; a project file is already too late, and
+    <Platforms> only lists what an IDE may offer - it sets nothing.
+  -->
+  <PropertyGroup Condition="'$(Platform)' == ''">
+    <Platform>x64</Platform>
+  </PropertyGroup>
+
+  <!--
+    The ONE read of every version this build is made of, out of the PowerShell mirror that
+    PreBuild/IncrementBuildNumber.fsx writes (CoreClm/ClmBuildInfo.ps1), so neither a bump nor a re-pin rewrites a
+    project file:
+      $(ClmVersion)                 the CLM family version - every assembly in this repository carries it;
+      $(SoftellectSlowRingVersion)  the STL slow ring every Softellect.* library package is pinned to;
+      $(SoftellectDpVersion)        the STL DP family every Softellect.DistributedProcessing.* package is pinned to.
+    Directory.Build.targets names the last two in its PackageVersion items, and fails CLMVERSION on an empty read
+    rather than let a pin resolve to the lowest version in the feed or an assembly fall back to 1.0.0.
+  -->
+  <PropertyGroup>
+    <_ClmBuildInfoPath>$(MSBuildThisFileDirectory)CoreClm\ClmBuildInfo.ps1</_ClmBuildInfoPath>
+    <_ClmVersionPattern>\d+(\.\d+){3}</_ClmVersionPattern>
+    <ClmVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ClmBuildInfoPath)')), '(?&lt;=\$global:clmBuildNumber\s*=\s*")$(_ClmVersionPattern)').Value)</ClmVersion>
+    <SoftellectSlowRingVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ClmBuildInfoPath)')), '(?&lt;=\$global:softellectBuildNumber\s*=\s*")$(_ClmVersionPattern)').Value)</SoftellectSlowRingVersion>
+    <SoftellectDpVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ClmBuildInfoPath)')), '(?&lt;=\$global:softellectDpBuildNumber\s*=\s*")$(_ClmVersionPattern)').Value)</SoftellectDpVersion>
+    <Version>$(ClmVersion)</Version>
+  </PropertyGroup>
+
+  <!--
+    The ONE FSharp.Core pin, DERIVED from the STL slow ring: STL versions its slow ring <fsharp-core>.<build>, and every
+    Softellect.* package depends on exactly that FSharp.Core, so CLM can neither go below it (NU1605) nor drift from
+    it. A re-pin to a newer STL moves FSharp.Core with it. Centrally managed projects have the SDK's implicit reference
+    switched off, so they are handed this version as a direct reference.
+  -->
+  <PropertyGroup>
+    <FSharpCoreImplicitPackageVersion>$([System.Text.RegularExpressions.Regex]::Match('$(SoftellectSlowRingVersion)', '^\d+\.\d+\.\d+').Value)</FSharpCoreImplicitPackageVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' == 'true' And '$(MSBuildProjectExtension)' == '.fsproj'">
+    <PackageVersion Include="FSharp.Core" Version="$(FSharpCoreImplicitPackageVersion)" />
+    <PackageReference Include="FSharp.Core" />
+  </ItemGroup>
+
+  <!--
+    STL operator ruling 2026-10-20: FS0049 and FS0026 are errors. A match arm naming a case that is not in scope binds
+    a fresh variable (FS0049) and leaves every later arm never matched (FS0026) - renames compiled that way into real
+    bugs.
+  -->
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.fsproj'">
+    <WarningsAsErrors>$(WarningsAsErrors);FS0049;FS0026</WarningsAsErrors>
+  </PropertyGroup>
+
+  <!--
+    $(PlatformTarget) with $(Platform): the projects set PlatformTarget only inside their configuration groups, so any
+    other platform value would leave it empty, build the project as MSIL, and warn MSB3270 on every x64 reference.
+  -->
+  <PropertyGroup Condition="'$(PlatformTarget)' == ''">
+    <PlatformTarget Condition="'$(Platform)' != '' And '$(Platform)' != 'AnyCPU' And '$(Platform)' != 'Any CPU'">$(Platform)</PlatformTarget>
+    <PlatformTarget Condition="'$(PlatformTarget)' == ''">x64</PlatformTarget>
+  </PropertyGroup>
+
+  <!-- No git queries from inside a build: the build may run under another account than the checkout's owner. -->
+  <PropertyGroup>
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,10 @@
++++
+id = "resolver.system"
+mode = "extend"
+base = "sha256:824957305e7a1f788fd837e81e1157174eaf520b1ff09fb33a1abd26d9ddac41"
++++
+- add heading "Project rules" at end
+- add clm-stl-packages at end
+- add clm-build at end
+- add clm-testing at end
+- add clm-gates at end

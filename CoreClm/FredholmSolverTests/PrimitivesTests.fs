@@ -4,7 +4,6 @@ open System
 open System.Diagnostics
 open FluentAssertions.Execution
 open Xunit
-open Xunit.Abstractions
 open FluentAssertions
 open FredholmSolver.Kernel
 open FredholmSolver.Sparse

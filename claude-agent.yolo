@@ -154,6 +154,12 @@
             "execute": true,
             "view_definition": true,
             "comment": "DistributedProcessing WORKER_NODE — same schema as prt901_04"
+          },
+          { "name": "clm705_01", 
+            "access": "read_write", 
+            "execute": true, 
+            "view_definition": true,
+            "comment": "CLM DbData - SQLProvider type provider needs EXECUTE + VIEW DEFINITION at compile time" 
           }
         ]
       }

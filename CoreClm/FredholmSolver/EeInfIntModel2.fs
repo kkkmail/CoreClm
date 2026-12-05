@@ -25,9 +25,9 @@ module EeInfIntModel2 =
             match g with
             | Kernel.ScalarGamma e -> (fun _ -> e)
             | Kernel.SeparableGamma e ->
-                (fun (p : Point2D) -> e.eeInfScale * (Kernel.separableFunc e.tEeInf d.d0.points.value[p.i0] d.d1.points.value[p.i1]))
+                (fun (p : Point2D) -> e.eeInfScale * (Kernel.separableFunc e.tEeInf (d.d0.pointAt p.i0).value (d.d1.pointAt p.i1).value))
             | Kernel.SphericalGamma e ->
-                (fun (p : Point2D) -> e.scale * (e.taylorApproximation.calculate (Kernel.radius d.d0.points.value[p.i0] d.d1.points.value[p.i1])))
+                (fun (p : Point2D) -> e.scale * (e.taylorApproximation.calculate (Kernel.radius (d.d0.pointAt p.i0).value (d.d1.pointAt p.i1).value)))
 
 
     type Kernel.KaFuncValue
@@ -36,9 +36,9 @@ module EeInfIntModel2 =
             match k with
             | Kernel.IdentityKa e -> (fun _ -> e)
             | Kernel.SeparableKa e ->
-                (fun (p : Point2D) -> e.eeInfScale * (Kernel.separableFunc e.tEeInf d.d0.points.value[p.i0] d.d1.points.value[p.i1]))
+                (fun (p : Point2D) -> e.eeInfScale * (Kernel.separableFunc e.tEeInf (d.d0.pointAt p.i0).value (d.d1.pointAt p.i1).value))
             | Kernel.SphericalKa e ->
-                (fun (p : Point2D) -> e.scale * (e.taylorApproximation.calculate (Kernel.radius d.d0.points.value[p.i0] d.d1.points.value[p.i1])))
+                (fun (p : Point2D) -> e.scale * (e.taylorApproximation.calculate (Kernel.radius (d.d0.pointAt p.i0).value (d.d1.pointAt p.i1).value)))
 
 
     type Kernel.EpsFuncValue
@@ -104,7 +104,7 @@ module EeInfIntModel2 =
             // TODO kk:20250411 - getU and getSymmetricIntU should be merged.
             let u =
                 (mp.intInitParams.protocellInitParams.getSymmetricIntU mp.intInitParams.uInitial.value domain).value
-                |> Array.mapi (fun i v -> v |> Array.mapi (fun j e -> { x = { i0 = i; i1 = j }; value = e}))
+                |> Array.mapi (fun i v -> v |> Array.mapi (fun j e -> { x = { i0 = GridIndex i; i1 = GridIndex j }; value = e}))
                 |> Array.concat
                 |> SparseArray.create
                 |> ProtoCellData
@@ -118,7 +118,7 @@ module EeInfIntModel2 =
             // let kaFunc0 = mp.eeInfModelParams.kernelParams.kaFuncValue.kaFunc domain
             let kaFunc = kpScaled.kaFuncValue.kaFunc2 domain
             let multiplier : Multiplier<Point2D> = Multiplier kaFunc
-            let evolutionMatrix : SparseMatrix<Point2D, double> = createTridiagonalMatrix2D BoundaryConfig.ProportionalScaling d.value a
+            let evolutionMatrix : SparseMatrix<Point2D, double> = createTridiagonalMatrix2D BoundaryConfig.ProportionalScaling (GridSize d.value) (TransitionProbability a)
 
             let model =
                 {

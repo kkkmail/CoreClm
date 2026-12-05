@@ -1,0 +1,26 @@
++++
+id = "clm-build"
+kind = "constraint"
+variant = "default"
+title = "Build"
+severity = "must"
++++
+Standalone MSBuild, Release, x64, from the repository root, with `-restore`:
+
+```
+"C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe" CoreClm/CoreClm.slnx -restore -p:Configuration=Release -p:Platform=x64 -nologo -v:m
+```
+
+- A narrow check builds one project the same way: name its `.fsproj` instead of the solution. Each build gate's
+  `builds:` names what it compiles: `CoreClm/CoreClm.slnx`, `CoreClm/ClmTests/ClmTests.fsproj`,
+  `CoreClm/FredholmSolverTests/FredholmSolverTests.fsproj`.
+- Never write a version number into a project file. Every package version lives in the root
+  `Directory.Build.targets`; FSharp.Core is derived from the pinned STL slow ring in the root `Directory.Build.props`;
+  the CLM version and the two STL pins live in `CoreClm/ClmBuildInfo.ps1` and `CoreClm/Primitives/ClmAppVersion.fs`,
+  which only `dotnet fsi PreBuild/IncrementBuildNumber.fsx [stl]` writes. Never bump by hand.
+- `CLMVERSION`, `CLMSTLRING` and `BUMPPENDING` are the version checks of the root `Directory.Build.targets`: a hand
+  edit to a version file, pins moved without the script, or a bump asked for (the lock deleted) and not taken. Report
+  them; do not edit a version file to silence them.
+- `DbData` compiles against a live database: its SQLProvider type providers open `Server=localhost;Database=clm705_01`
+  at compile time. A login failure there is a host gap. Report it; never change the connection string or the type
+  provider declaration to get past it.

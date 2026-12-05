@@ -13,7 +13,7 @@ module ContGenErrors =
         // Ugly stuff
         // TODO kk:20240722 - WorkNode error types are now inconsistent and conflict with messaging error types.
         // See: https://github.com/kkkmail/CoreClm/issues/40
-        | TryCreateModelRunnerErr of MessagingError
+        | TryCreateModelRunnerErr of MsgError
 
 
     //type TryCancelRunQueueError =

@@ -1,0 +1,20 @@
++++
+id = "clm-stl-packages"
+kind = "constraint"
+variant = "default"
+title = "Softellect (STL) is a package dependency"
+severity = "must"
++++
+CLM takes the Softellect libraries as NuGet packages from the sibling `../Packages` feed (`nuget.config` maps every
+`Softellect.*` id there, except `Softellect.OdePackInterop`, which comes from nuget.org): the slow ring
+(`Softellect.Sys`, `Messaging`, `Wcf`, `Math`, `Analytics`, `MessagingService`) and the DP family
+(`Softellect.DistributedProcessing.*`), at the versions `CoreClm/ClmBuildInfo.ps1` pins.
+
+- When an STL API is unclear, read the STL source of the pinned version in the STL checkout; do not guess from a
+  name. An STL rename or retyping is adapted to in CLM's code.
+- Never edit STL from a CLM step, and never turn a `Softellect.*` `PackageReference` into a `ProjectReference`: the
+  package seam is the design.
+- An STL helper that STL dropped and CLM still needs is re-homed in CLM, next to its CLM consumer, with a comment
+  naming what it replaces.
+- Moving to newer STL packages is `dotnet fsi PreBuild/IncrementBuildNumber.fsx stl` followed by a restoring build;
+  it is an operator's step, never a side effect of other work.

@@ -1,0 +1,53 @@
+# `common.manual-user-md` - CoreClm repo override
+
+**This file wins.** Where it contradicts `common.manual-system-md` or a workflow file, follow this file.
+
+Everything here is a fact about this repository. Nothing here is a rule about how agents and operators take turns -
+that lives in the ASG halves - and nothing here belongs to one spec.
+
+**Never add a spec id, a step number, a `.manual/` path or a commit to this file or to any file under
+`.actor-overrides/`.** A ruling for one spec's steps is an operator file in that spec's `.manual/`; a rule that binds
+every spec goes into `.actor-overrides/`, as an actor added to the role collections that need it.
+
+---
+
+## 1. Identity
+
+- **Auto-loaded instructions:** `AGENTS.md` - **binding**: the build, the package and version rules, the tests and
+  the gates. `CLAUDE.md` is a pointer that imports it; keep new rules in `AGENTS.md`.
+- **Naming reference:** `CoreClm/Primitives/Conventions.fs` - the `Param` / `Data` / `Info` / `State` / `Delegate`
+  vocabulary.
+- **Solution:** `CoreClm/CoreClm.slnx`; every buildable project is under `CoreClm/`.
+- **Spec folders live at:** `specs/<NNNN>/`. Operator files are numbered `.txt` under `specs/<NNNN>/.manual/`;
+  agent-authored documents are numbered `.md` in the same folder.
+- **Branch:** whichever the task file names. This file names none.
+
+## 2. Build
+
+Standalone MSBuild, Release, x64, from the repository root, with `-restore` (CLM takes STL as packages):
+
+```
+"C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe" CoreClm/CoreClm.slnx -restore -p:Configuration=Release -p:Platform=x64 -nologo -v:m
+```
+
+- `DbData` opens `clm705_01` on the local SQL Server at compile time (SQLProvider type providers). A login failure in
+  `DbData/dbo/DatabaseTypesDbo.fs` is a host gap: report it; never change the connection string to get past it.
+- `CLMVERSION`, `CLMSTLRING`, `BUMPPENDING` are the version checks (`AGENTS.md`, Versions). Never edit
+  `CoreClm/ClmBuildInfo.ps1` or `CoreClm/Primitives/ClmAppVersion.fs` by hand; `PreBuild/IncrementBuildNumber.fsx`
+  writes both.
+- No project file carries a version number; every package version is in the root `Directory.Build.targets`.
+
+## 3. Suites and gates
+
+- Suites are xunit v3 on Microsoft.Testing.Platform; `dotnet test --no-build -c Release -p:Platform=x64
+  --filter-method "<Namespace>.<Class>.*"` from the test project's folder.
+- The catalog is `.gates/` (`repo/`, `clm/`, `fredholm/`); `AGENTS.md` tabulates it. A whole filterable suite never
+  runs inside an arc.
+- `ClmTests` needs `clm705_01` at run time; `OdeTests` needs the native OdePack interop. A failure naming either is a
+  host gap.
+
+## 4. Walls
+
+- Never edit STL (the Softellect checkout) from a CLM task, and never turn a `Softellect.*` `PackageReference` into a
+  `ProjectReference`.
+- Never edit `claude-agent.yolo`; it is the operator's.

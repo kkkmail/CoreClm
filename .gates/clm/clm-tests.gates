@@ -1,0 +1,31 @@
+name: clm-tests
+description: "Run ClmTests on Microsoft.Testing.Platform over the Release x64 output clm-test-build produced. Its facts load model data out of the clm705_01 database, so it is an integration suite and needs that database at run time."
+kind: command
+phase: verify
+command: dotnet test --no-build -c Release -p:Platform=x64 --no-ansi --results-directory TestResults --report-trx --report-trx-filename clm-tests.trx {selector}
+cwd: CoreClm/ClmTests
+requires_path: ["CoreClm/ClmTests/ClmTests.fsproj"]
+pass_when:
+  exit_code: 0
+  stdout_match: '(?m)^Test run summary: Passed!'
+  failure_capture: '(?m)^failed (.+) \((?:\d+(?:ms|s|m|h) ?)+\)\r?$'
+result_capture: {"format": "trx", "path": "TestResults/clm-tests.trx", "skip_policy": "fail"}
+runtime_estimate_seconds: 900
+tags: [test, clm, integration]
+applies_to:
+  - paths:
+      - "CoreClm/ClmTests/**"
+      - "CoreClm/Clm/**"
+      - "CoreClm/Model/**"
+      - "CoreClm/DbData/**"
+      - "CoreClm/ClmSys/**"
+      - "CoreClm/Primitives/**"
+      - ".gates/clm/clm-tests.gates"
+qualifier: integration
+requires_build_of: ["CoreClm/ClmTests/ClmTests.fsproj"]
+selector:
+  unit: class
+  template: '--filter-method "{value}.*" --filter-method "{value}"'
+  joiner: " "
+  arg: "{rendered}"
+  required: true
