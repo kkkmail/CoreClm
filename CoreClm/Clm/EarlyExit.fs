@@ -37,6 +37,14 @@ module EarlyExit =
     type EarlyExitData = ChartData
 
 
+    /// Whether a rule fired, with its message only when it did. This is what Softellect.Sys.Core.bindBool returned
+    /// before STL retyped it onto CheckState/CheckedValue; the rule combinators below are built on this pair.
+    let private ruleResult (fired : bool) (message : string) =
+        match fired with
+        | true -> true, Some message
+        | false -> false, None
+
+
     type EarlyExitRule =
         | ProgressExceeds of decimal
         | MaxWeightedAverageAbsEeExceeds of float
@@ -52,7 +60,7 @@ module EarlyExit =
             | MaxLastEeExceeds e -> d.eeData.maxLastEe > e, $"maxLastEe: %A{d.eeData.maxLastEe} > %A{e}"
             | MaxAverageEeExceeds e -> d.eeData.maxAverageEe > e, $"maxAverageEe: %A{d.eeData.maxAverageEe} > %A{e}"
             | RunTimeExceeds e -> (DateTime.Now - d.startedOn) > e, $"runTime exceeds: {e}"
-            ||> bindBool
+            ||> ruleResult
 
 
     /// Any rule can be satisfied.

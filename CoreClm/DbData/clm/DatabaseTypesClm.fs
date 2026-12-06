@@ -80,7 +80,7 @@ module DatabaseTypesClm =
             |> Option.map createClmDefaultValue
             |> mapOption (fun () -> (CannotLoadClmDefaultValue clmDefaultValueId |> toError))
 
-        tryDbFun fromDbError g
+        tryDbFunOnce fromDbError g
 
 
     let upsertClmDefaultValue c (p : ClmDefaultValue) =
@@ -99,7 +99,7 @@ module DatabaseTypesClm =
             let x = bindIntScalar (fun a -> CannotUpsertClmDefaultValue a |> elevate) (p.clmDefaultValueId) r.ResultSet
             x
 
-        tryDbFun fromDbError g
+        tryDbFunOnce fromDbError g
 
 
     let private createModelCommandLineParam (r : CommandLineParamEntity) =
@@ -131,7 +131,7 @@ module DatabaseTypesClm =
             |> List.map createModelCommandLineParam
             |> Ok
 
-        tryDbFun fromDbError g
+        tryDbFunOnce fromDbError g
 
 
     let private addCommandLineParamRow (ctx : ClmContext) (ClmTaskId clmTaskId) (p : ModelCommandLineParam) =
@@ -156,7 +156,7 @@ module DatabaseTypesClm =
             ctx.SubmitUpdates()
             Ok()
 
-        tryDbFun fromDbError g
+        tryDbFunOnce fromDbError g
 
 
     let private tryCreateClmTask c (r : ClmTaskEntity) =
@@ -214,7 +214,7 @@ module DatabaseTypesClm =
             | Some v -> tryCreateClmTask (loadCommandLineParams c) v
             | None -> toError (CannotLoadClmTask clmTaskId)
 
-        tryDbFun fromDbError g
+        tryDbFunOnce fromDbError g
 
 
     let loadIncompleteClmTasks c =
@@ -237,7 +237,7 @@ module DatabaseTypesClm =
             |> List.map (fun r -> tryCreateClmTask (loadCommandLineParams c) r)
             |> Ok
 
-        tryDbFun fromDbError g
+        tryDbFunOnce fromDbError g
 
 
     let private addClmTaskRow  (ctx : ClmContext) (r : ClmTask) =
@@ -271,7 +271,7 @@ module DatabaseTypesClm =
 
             result
 
-        tryDbFun fromDbError g
+        tryDbFunOnce fromDbError g
 
 
     /// Updates remainingRepetitions of ClmTask.
@@ -293,7 +293,7 @@ module DatabaseTypesClm =
             | Some 1 -> Ok ()
             | _ -> toError (CannotUpdateClmTask clmTask.clmTaskInfo.clmTaskId)
 
-        tryDbFun fromDbError g
+        tryDbFunOnce fromDbError g
 
 
     let private tryCreateModelData (c : ClmTaskId -> ClmResult<ClmTask>) (r : ModelDataEntity) =
@@ -344,7 +344,7 @@ module DatabaseTypesClm =
             | Some v -> tryCreateModelData (loadClmTask c) v
             | None -> toError (CannotLoadModelData modelDataId)
 
-        tryDbFun fromDbError g
+        tryDbFunOnce fromDbError g
 
 
     //let upsertModelData c (m : ModelData) =
@@ -370,7 +370,7 @@ module DatabaseTypesClm =
     //        | Some 1 -> Ok ()
     //        | _ -> toError (CannotUpsertModelData m.modelDataId)
 
-    //    tryDbFun fromDbError g
+    //    tryDbFunOnce fromDbError g
 
 
     //let private mapRunQueue (r: RunQueueTableData) =
@@ -454,7 +454,7 @@ module DatabaseTypesClm =
     //
     //        mapRunQueueResults x |> Ok
     //
-    //    tryDbFun fromDbError g
+    //    tryDbFunOnce fromDbError g
 
 
     ///// Loads all currently running models == total progress.
@@ -481,7 +481,7 @@ module DatabaseTypesClm =
     //
     //        mapRunQueueResults x |> Ok
     //
-    //    tryDbFun fromDbError g
+    //    tryDbFunOnce fromDbError g
 
 
     ///// Loads first not started RunQueue.
@@ -507,7 +507,7 @@ module DatabaseTypesClm =
 
     //        mapRunQueueResults x |> List.tryHead |> Ok
 
-    //    tryDbFun fromDbError g |> Rop.unwrapResultOption
+    //    tryDbFunOnce fromDbError g |> Rop.unwrapResultOption
 
 
     ///// Loads RunQueue by runQueueId.
@@ -531,7 +531,7 @@ module DatabaseTypesClm =
 
     //        mapRunQueueResults x |> List.tryHead |> Ok
 
-    //    tryDbFun fromDbError g |> Rop.unwrapResultOption
+    //    tryDbFunOnce fromDbError g |> Rop.unwrapResultOption
 
 
     ///// Tries to reset RunQueue.

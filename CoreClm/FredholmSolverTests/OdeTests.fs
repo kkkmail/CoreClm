@@ -20,7 +20,6 @@ open FredholmSolver.EeInfChartData
 open Softellect.Sys.Core
 open Softellect.Sys.Logging
 open Xunit
-open Xunit.Abstractions
 open Plotly.NET
 open Analytics.ChartExt
 open Primitives.ChartPrimitives
@@ -171,7 +170,7 @@ type OdeTestContext =
 
     member d.odeContext =
         {
-            stepSize = 0.0
+            stepSize = OdeStepSize 0.0
             absoluteTolerance = AbsoluteTolerance.defaultValue
             odeSolverType = OdePack (Bdf, ChordWithDiagonalJacobian, UseNonNegative 1.0e-12)
             derivative = d.derivativeCalculator
@@ -203,9 +202,9 @@ type OdeTests (output : ITestOutputHelper) =
 
     let outputParams =
         {
-            noOfOutputPoints = 4_000
-            noOfProgressPoints = 100
-            noOfResultDetailedPoints = Some 20
+            noOfOutputPoints = NoOfOutputPoints 4_000
+            noOfProgressPoints = NoOfProgressPoints 100
+            noOfResultDetailedPoints = Some (NoOfResultDetailedPoints 20)
         }
 
     let op_10K = { op_default with endTime = 10_000.0m |> EvolutionTime }

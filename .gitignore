@@ -354,3 +354,9 @@ MigrationBackup/
 
 # Generated model code
 CoreClm/Model/ModelCode*.fs
+
+# --- ASG (AI Strategy Generator) run output -----------------------------------
+# A slice commit sweeps every dirty path, so run output never rides along. The census
+# folder (.artifacts/.census) also ignores itself; .gates/.gitignore covers the curator state.
+/.artifacts/
+/specs/*/.artifacts

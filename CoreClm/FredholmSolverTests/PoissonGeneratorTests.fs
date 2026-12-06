@@ -6,7 +6,6 @@ open System
 open FluentAssertions
 open FredholmSolver.Solver
 open Xunit
-open Xunit.Abstractions
 open Softellect.DistributedProcessing.Proxy.ModelGenerator
 open PoissonTestData
 open Softellect.Analytics.Primitives
@@ -48,9 +47,9 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
         match g with
         | FredholmSolver.Kernel.GammaFuncValue.SphericalGamma v ->
             let a = domain2D.d0.points.value[0]
-            let dataPoint = { x = a; y = (g.gammaFunc domain2D).invoke domain2D a 0.0 }
+            let dataPoint = { x = a; y = Softellect.Math.Primitives.Scalar ((g.gammaFunc domain2D).invoke domain2D a.value 0.0) }
             writeLine $"dataPoint: '%A{dataPoint}'."
-            dataPoint.y.Should().BePositive(nullString) |> ignore
+            dataPoint.y.value.Should().BePositive(nullString) |> ignore
         | _ ->
             failwith $"Non SphericalGamma is not supported yet: %A{g}."
 

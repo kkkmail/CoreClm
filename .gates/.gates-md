@@ -1,0 +1,52 @@
+# Gating system
+
+## Purpose
+
+This `.gates/` folder holds every quality gate the spec-writer and the arc-runner can require for a step in this
+repository. A gate is a YAML descriptor (`*.gates`) that names a command, a pass condition, and the file globs it
+applies to. The arc-runner executes the gates a step selects; the spec-writer's gate-keeper proposes which gates each
+spec includes.
+
+## Layout
+
+- **No root-level gates.** A root gate would apply to every step of every project, and nothing here does.
+- **One folder per group, in lower case**, each with its own `.gates-md` stating its purpose and naming its gates:
+  - `repo/` -- what belongs to the repository as a whole: the whole-solution build;
+  - `clm/` -- the CLM model, its database layer and the ContGen / SolverRunner heads, and their suite;
+  - `fredholm/` -- the Fredholm / Poisson (ee * inf) solver, its runner heads, and its suite.
+
+## Facts every descriptor relies on
+
+- **Builds are standalone MSBuild, Release, x64,** from the repository root, with `-restore`: CLM consumes the
+  Softellect (STL) libraries as packages from the sibling `../Packages` feed, so a re-pin
+  (`dotnet fsi PreBuild/IncrementBuildNumber.fsx stl`) must restore before it compiles. ASG runs a gate command without
+  a shell, so one solution or one project is the whole command.
+- **Every suite runs `dotnet test --no-build` on Microsoft.Testing.Platform** (`global.json` `test.runner`), from its
+  test project's folder, over the Release x64 output its build gate produced; that build gate is its
+  `requires_build_of`.
+- **Inside an arc, no gate runs a whole filterable suite.** A suite runs the classes its step selects; only a suite
+  marked `whole_suite: light` (a measured whole run of at most 60 s) runs whole. None is marked yet: no suite here has
+  a measured run. Whole suites are the operator's manual runs, outside any arc.
+- **`runtime_estimate_seconds` is the deadline when `attempt_timeout_seconds` is absent,** and the silence window
+  (`silent_for_seconds`, else `.specrc` `gate_runner`: 1800 s, or 3600 s for a gate tagged `build`) must cover it.
+  The estimates here are not measurements; raise a deadline to at least twice a measured run, never lower it as a mere
+  estimate.
+- **`DbData` compiles against a live database.** Its SQLProvider type providers open
+  `Server=localhost;Database=clm705_01` at compile time, so every build that compiles `DbData` (the solution, and
+  `clm-test-build`) needs that database and a login for the account that runs the gate. A login failure in
+  `DbData/dbo/DatabaseTypesDbo.fs` is a host gap, not a code fault.
+- **Every descriptor must parse as YAML.** Quote any `description:` that contains `": "`.
+
+## When to add a new gate
+
+1. **Which group.** Place the gate in the group of the project or subsystem it exercises. A new subsystem gets a new
+   lower-case folder with its own `.gates-md`. Name groups after the project or subsystem, never after a technology.
+2. **Agent vs operator.** The gate-keeper writes descriptor drafts into `<spec-folder>/.proposed-gates/<group>/`. The
+   operator reviews each draft in the spec-writer composer's gates panel and promotes it; promotion moves the file into
+   the matching `.gates/<group>/`. The agent never writes here directly.
+
+## Naming
+
+Descriptor files use the gate name as the file stem (`<name>.gates`). Gate names are unique across the whole
+`.gates/` tree: a spec's `gates:` array references gates by name only. Within a group, use the group's prefix
+(`clm-*`, `fredholm-*`).

@@ -11,7 +11,6 @@ open FredholmSolver.Solver
 open FredholmSolver.EeInfIntModel
 open FredholmSolver.PoissonSolver
 open Xunit
-open Xunit.Abstractions
 open FredholmSolverTests.PoissonTestData
 open Softellect.Math.Evolution
 

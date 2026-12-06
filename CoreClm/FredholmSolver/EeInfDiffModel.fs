@@ -51,25 +51,25 @@ module EeInfDiffModel =
             let v = d.value[Food]
 
             match v.dataType with
-            | ScalarData -> d.value.data[v.start]
+            | ScalarData -> d.value.data[v.start.value]
             | _ -> failwith $"Incorrect data type: {v.dataType} for scalar data Food."
 
         member d.waste =
             let v = d.value[Waste]
 
             match v.dataType with
-            | ScalarData -> d.value.data[v.start]
+            | ScalarData -> d.value.data[v.start.value]
             | _ -> failwith $"Incorrect data type: {v.dataType} for scalar data Waste."
 
         member d.protocell =
             let v = d.value[Protocell]
 
             match v.dataType with
-            | MatrixData (d1, d2) ->
+            | MatrixData shape ->
                 {
-                    start = v.start
-                    d1 = d1
-                    d2 = d2
+                    start = v.start.value
+                    d1 = shape.rows.value
+                    d2 = shape.columns.value
                     x = d.value.data
                 }
             | _ -> failwith $"Incorrect data type: {v.dataType} for matrix data Protocell."

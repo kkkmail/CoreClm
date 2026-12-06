@@ -38,7 +38,7 @@ module ClmData =
 
         member d.odeParams =
             {
-                stepSize = 0.0
+                stepSize = OdeStepSize 0.0
                 absoluteTolerance = AbsoluteTolerance.defaultValue
                 odeSolverType = OdePack (Bdf, ChordWithDiagonalJacobian, UseNonNegative correctionValue)
                 derivative = d.derivativeCalculator

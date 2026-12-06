@@ -89,7 +89,7 @@ module ChartExt =
 
     let showHtmlChart (chart : TextResult) =
         try
-            File.WriteAllText(chart.fileName.value, chart.textContent)
+            File.WriteAllText(chart.fileName.value, chart.textContent.value)
             System.Diagnostics.Process.Start(chart.fileName.value) |> ignore
             Ok()
         with
@@ -141,7 +141,7 @@ module ChartExt =
 
     let getHtmlChart fileName d ch =
         {
-            textContent = toEmbeddedHtmlWithDescription d ch
+            textContent = toEmbeddedHtmlWithDescription d ch |> FileTextContent
             fileName = toHtmlFileName fileName
         }
         |> TextResult

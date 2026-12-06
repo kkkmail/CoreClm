@@ -191,14 +191,25 @@ module ServiceInfo =
     let noOfProgressPointsKey = ConfigKey "NoOfProgressPoints"
 
 
+    /// The settings doors of the CLM types read through AppSettingsProvider: STL's provider speaks ConfigValue only,
+    /// and a type read through it brings its parse (ConfigValue -> Result) and its render (spec STL 0219 008).
+    let private renderConfigValue (v : 'T) : ConfigValue = ConfigValue $"{v}"
+
+
     type AppSettingsProvider
         with
 
+        member p.getIntOrDefault (key : ConfigKey) (defaultValue : int) : int =
+            p.getOrDefault key defaultValue (fun (v : ConfigValue) -> Int32.Parse v.value |> Ok : Result<int, string>) renderConfigValue
+
+        member p.getDoubleOrDefault (key : ConfigKey) (defaultValue : float) : float =
+            p.getOrDefault key defaultValue (fun (v : ConfigValue) -> Double.Parse v.value |> Ok : Result<float, string>) renderConfigValue
+
         member provider.trySetPairCollisionResolution key (c : PairCollisionResolution) =
-            provider.trySet key (c.serialize())
+            provider.trySet key (ConfigValue (c.serialize()))
 
         member provider.trySetTripleCollisionResolution key (c : TripleCollisionResolution) =
-            provider.trySet key (c.serialize())
+            provider.trySet key (ConfigValue (c.serialize()))
 
         /// Generated.
         member provider.trySetCollisionData (d : CollisionData) =
@@ -224,14 +235,14 @@ module ServiceInfo =
 
         member provider.trySetEarlyExitParam(d : EarlyExitParam) =
             [
-                provider.trySet earlyExitCheckFreqKey (int d.earlyExitCheckFreq.value.TotalMinutes)
-                provider.trySet quickProgressKey d.quickProgress
-                provider.trySet quickMinEeKey d.quickMinEe
-                provider.trySet standardProgressKey d.standardProgress
-                provider.trySet standardMinEeKey d.standardMinEe
-                provider.trySet slowProgressKey d.slowProgress
-                provider.trySet slowMinEeKey d.slowMinEe
-                provider.trySet maxRunTimeKey d.maxRunTime.TotalDays
+                provider.trySet earlyExitCheckFreqKey (renderConfigValue (int d.earlyExitCheckFreq.value.TotalMinutes))
+                provider.trySet quickProgressKey (renderConfigValue d.quickProgress)
+                provider.trySet quickMinEeKey (renderConfigValue d.quickMinEe)
+                provider.trySet standardProgressKey (renderConfigValue d.standardProgress)
+                provider.trySet standardMinEeKey (renderConfigValue d.standardMinEe)
+                provider.trySet slowProgressKey (renderConfigValue d.slowProgress)
+                provider.trySet slowMinEeKey (renderConfigValue d.slowMinEe)
+                provider.trySet maxRunTimeKey (renderConfigValue d.maxRunTime.TotalDays)
             ]
 
 
@@ -331,8 +342,11 @@ module ServiceInfo =
 
 
     let getCollisionData (provider : AppSettingsProvider) =
-        let getPairCollision defaultValue key = (PairCollisionResolution.tryDeserialize, key) ||> provider.getOrDefault defaultValue
-        let getTripleCollision defaultValue key = (TripleCollisionResolution.tryDeserialize, key) ||> provider.getOrDefault defaultValue
+        let getPairCollision (defaultValue : PairCollisionResolution) key =
+            provider.getOrDefault key defaultValue (fun (v : ConfigValue) -> PairCollisionResolution.tryDeserialize v.value) (fun c -> ConfigValue (c.serialize()))
+
+        let getTripleCollision (defaultValue : TripleCollisionResolution) key =
+            provider.getOrDefault key defaultValue (fun (v : ConfigValue) -> TripleCollisionResolution.tryDeserialize v.value) (fun c -> ConfigValue (c.serialize()))
 
         {
             sugSynthColl = getPairCollision PairCollisionResolution.defaultValue sugSynthCollKey
@@ -395,14 +409,14 @@ module ServiceInfo =
         let d = EarlyExitParam.defaultValue
 
         {
-            earlyExitCheckFreq = provider.getIntOrDefault earlyExitCheckFreqKey EarlyExitCheckFrequency.defaultValue.value.Minutes |> double |> TimeSpan.FromMinutes |> EarlyExitCheckFrequency
+            earlyExitCheckFreq = provider.getIntOrDefault earlyExitCheckFreqKey (int EarlyExitCheckFrequency.defaultValue.value.TotalMinutes) |> double |> TimeSpan.FromMinutes |> EarlyExitCheckFrequency
             quickProgress = getProgress quickProgressKey d.quickProgress
             quickMinEe = getEe quickMinEeKey d.quickMinEe
             standardProgress = getProgress standardProgressKey d.standardProgress
             standardMinEe = getEe standardMinEeKey d.standardMinEe
             slowProgress = getProgress slowProgressKey d.slowProgress
             slowMinEe = getEe slowMinEeKey d.slowMinEe
-            maxRunTime = provider.getDoubleOrDefault maxRunTimeKey d.maxRunTime.Days |> TimeSpan.FromDays
+            maxRunTime = provider.getDoubleOrDefault maxRunTimeKey d.maxRunTime.TotalDays |> TimeSpan.FromDays
         }
 
 

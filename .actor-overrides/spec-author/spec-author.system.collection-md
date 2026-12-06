@@ -1,0 +1,6 @@
++++
+id = "spec-author.system"
+mode = "extend"
+base = "sha256:e1dfb59bf307359d26c8ed9137f7551c9cedf683cce08820b6fae2c0cf7ff7f3"
++++
+- add clm-gates-seam-of-change in "Effects and gate selection" after gate-selection-seam-plan-adopt

@@ -1,0 +1,11 @@
++++
+id = "clm-gates"
+kind = "context"
+variant = "default"
+title = "Gates"
++++
+- The step's own gate snapshot, `<spec>/.slices/<step>.gates`, is the truth for the step: its roster, in order, and
+  each test gate's selection. The first failure stops the run. Your task lists each gate's deadline.
+- The catalog is `.gates/`: `repo/clm-solution-build`, `clm/clm-test-build` and `clm/clm-tests`,
+  `fredholm/fredholm-test-build` and `fredholm/fredholm-unit`. Each group's `.gates-md` says what its gates cover.
+- Count floors come from the supervisor's checkpoints (`.checkpoints-json`). Never author a baseline.

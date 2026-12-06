@@ -73,8 +73,8 @@ module PoissonSolver =
         let totalMolecules = model.intModelParams.intInitParams.totalMolecules.value
         let norm = 100.0 / (double totalMolecules) // Use values in %.
 
-        let eta = model.kernelData.domain2D.eeDomain.points.value
-        let zeta = model.kernelData.domain2D.infDomain.points.value
+        let eta = model.kernelData.domain2D.eeDomain.pointValues
+        let zeta = model.kernelData.domain2D.infDomain.pointValues
         let etaData = $"etaData = {(toWolframNotation eta)};{Nl}{Nl}"
         let zetaData = $"zetaData = {(toWolframNotation zeta)};{Nl}{Nl}"
         let k0Data = $"k0 = {(toWolframNotation k0)};{Nl}{Nl}"
@@ -148,8 +148,8 @@ module PoissonSolver =
         let wolframFileName = $@"{p.initialData.evolutionParam.dataFolder}\{(getNamePrefix name)}{i:D8}.m"
         let totalMolecules = model.intModelParams.intInitParams.totalMolecules.value
         let norm = 100.0 / (double totalMolecules) // Use values in %.
-        let eta = model.kernelData.domain2D.eeDomain.points.value
-        let zeta = model.kernelData.domain2D.infDomain.points.value
+        let eta = model.kernelData.domain2D.eeDomain.pointValues
+        let zeta = model.kernelData.domain2D.infDomain.pointValues
         let u = (norm * (substanceData.protocell.value.convert double)).value
         let xyz = eta |> Array.mapi (fun i a-> zeta |> Array.mapi (fun j b -> [ a; b; u[i][j] ])) |> Array.concat
         let wolframData = $"{(toWolframNotation xyz)}{Nl}{Nl}"
@@ -211,9 +211,9 @@ module PoissonSolver =
 
                 getSolverOutputParams = fun _ ->
                     {
-                        noOfOutputPoints = 2000
-                        noOfProgressPoints = 100
-                        noOfResultDetailedPoints = i.evolutionParam.noOfFrames
+                        noOfOutputPoints = NoOfOutputPoints 2000
+                        noOfProgressPoints = NoOfProgressPoints 100
+                        noOfResultDetailedPoints = i.evolutionParam.noOfFrames |> Option.map NoOfResultDetailedPoints
                     }
             }
 

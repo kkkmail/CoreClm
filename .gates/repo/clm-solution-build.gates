@@ -1,0 +1,22 @@
+name: clm-solution-build
+description: "MSBuild CoreClm/CoreClm.slnx Release x64 with -restore, every project of the solution. CLM takes STL as packages from ../Packages, so a re-pin restores first. Compiles DbData, whose SQLProvider type providers open the clm705_01 database at compile time."
+kind: command
+phase: build
+qualifier: build
+command: '"C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe" CoreClm/CoreClm.slnx -restore -p:Configuration=Release -p:Platform=x64 -nologo -v:m'
+requires_path: ["CoreClm/CoreClm.slnx"]
+pass_when:
+  exit_code: 0
+  stdout_match: '(?s)^(?!.*: error ).*$'
+runtime_estimate_seconds: 1200
+tags: [build, clm]
+applies_to:
+  - paths:
+      - "CoreClm/**"
+      - "PreBuild/**"
+      - "Directory.Build.props"
+      - "Directory.Build.targets"
+      - "global.json"
+      - "nuget.config"
+      - ".gates/repo/clm-solution-build.gates"
+builds: ["CoreClm/CoreClm.slnx"]

@@ -261,7 +261,7 @@ module GeneralErrors =
 
 
     //type SendMessageError =
-    //    | MessagingErr of MessagingError
+    //    | MessagingErr of MsgError
 
     // ===================================
 

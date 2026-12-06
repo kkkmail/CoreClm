@@ -1,0 +1,10 @@
++++
+id = "build-repair.system"
+mode = "extend"
+base = "sha256:8ee2581ce95becfa1e29a0abd183ecf6ed44e6bb89219e9379f56ac99db903fa"
++++
+- add heading "Project rules" at end
+- add clm-stl-packages at end
+- add clm-build at end
+- add clm-testing at end
+- add clm-gates at end

@@ -1,0 +1,25 @@
+name: fredholm-test-build
+description: "MSBuild CoreClm/FredholmSolverTests/FredholmSolverTests.fsproj Release x64 with -restore, which builds FredholmSolver, Analytics, Clm, ClmSys and Primitives with it; ASG runs a gate command without a shell, so one project is the whole command."
+kind: command
+phase: build
+qualifier: build
+command: '"C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe" CoreClm/FredholmSolverTests/FredholmSolverTests.fsproj -restore -p:Configuration=Release -p:Platform=x64 -nologo -v:m'
+requires_path: ["CoreClm/FredholmSolverTests/FredholmSolverTests.fsproj"]
+pass_when:
+  exit_code: 0
+  stdout_match: '(?s)^(?!.*: error ).*$'
+runtime_estimate_seconds: 900
+tags: [build, fredholm]
+applies_to:
+  - paths:
+      - "CoreClm/FredholmSolverTests/**"
+      - "CoreClm/FredholmSolver/**"
+      - "CoreClm/Analytics/**"
+      - "CoreClm/Clm/**"
+      - "CoreClm/ClmSys/**"
+      - "CoreClm/Primitives/**"
+      - "CoreClm/ClmBuildInfo.ps1"
+      - "Directory.Build.props"
+      - "Directory.Build.targets"
+      - ".gates/fredholm/fredholm-test-build.gates"
+builds: ["CoreClm/FredholmSolverTests/FredholmSolverTests.fsproj"]

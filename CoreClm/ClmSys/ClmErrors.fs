@@ -74,7 +74,7 @@ module ClmErrors =
 
         | InvalidSettings of string
         | SettingExn of exn
-        | CreateModelRunnerMessageProcessorErr of MessagingError
+        | CreateModelRunnerMessageProcessorErr of MsgError
 
         //=========================
 
@@ -97,7 +97,7 @@ module ClmErrors =
         | ClmTimerEventErr of TimerEventError
 
         //| WcfErr of WcfError
-        //| MessagingeErr of MessagingError
+        //| MessagingeErr of MsgError
         //| ClmEventHandlerErr of ClmEventHandlerError
 
         //| UnhandledExn of string * exn

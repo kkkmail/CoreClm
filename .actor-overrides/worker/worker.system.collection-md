@@ -1,0 +1,10 @@
++++
+id = "worker.system"
+mode = "extend"
+base = "sha256:9ea3441b55b5002bde777c05ca6ba70cf578e9e526326f9d060dac30b8ba9098"
++++
+- add heading "Project rules" at end
+- add clm-stl-packages at end
+- add clm-build at end
+- add clm-testing at end
+- add clm-gates at end

@@ -1,0 +1,8 @@
++++
+id = "reuse-critic.system"
+mode = "extend"
+base = "sha256:bd3e65c7ba204fcb06b51039554ff6d173179786e6ca29627f5bf02ba685282b"
++++
+- add heading "Project rules" at end
+- add clm-stl-packages at end
+- add clm-build at end

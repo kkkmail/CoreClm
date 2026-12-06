@@ -48,7 +48,7 @@ module WorkerNodeErrors =
 
 //    type WorkerNodeServiceError =
 //        | WorkerNodeWcfErr of WorkerNodeWcfError
-//        | UnableToStartMessagingClientErr of MessagingError
+//        | UnableToStartMessagingClientErr of MsgError
 //        | UnableToCreateWorkerNodeServiceErr
 //        | ServiceUnavailableErr
 //        | UpdateLocalProgressErr of string
@@ -59,5 +59,5 @@ module WorkerNodeErrors =
 //        // Ugly stuff
 //        // TODO kk:20240722 - WorkNode error types are now inconsistent and conflict with messaging error types.
 //        // See: https://github.com/kkkmail/CoreClm/issues/40
-//        | UnableToREgisterWorkerNodeErr of MessagingError
-//        | CreateServiceImplWorkerNodeErr of MessagingError
+//        | UnableToREgisterWorkerNodeErr of MsgError
+//        | CreateServiceImplWorkerNodeErr of MsgError

@@ -1,0 +1,31 @@
+name: fredholm-unit
+description: "Run FredholmSolverTests, the Fredholm / Poisson solver suite, on Microsoft.Testing.Platform over the Release x64 output fredholm-test-build produced."
+kind: command
+phase: verify
+command: dotnet test --no-build -c Release -p:Platform=x64 --no-ansi --results-directory TestResults --report-trx --report-trx-filename fredholm-unit.trx {selector}
+cwd: CoreClm/FredholmSolverTests
+requires_path: ["CoreClm/FredholmSolverTests/FredholmSolverTests.fsproj"]
+pass_when:
+  exit_code: 0
+  stdout_match: '(?m)^Test run summary: Passed!'
+  failure_capture: '(?m)^failed (.+) \((?:\d+(?:ms|s|m|h) ?)+\)\r?$'
+result_capture: {"format": "trx", "path": "TestResults/fredholm-unit.trx", "skip_policy": "fail"}
+runtime_estimate_seconds: 1200
+tags: [test, fredholm]
+applies_to:
+  - paths:
+      - "CoreClm/FredholmSolverTests/**"
+      - "CoreClm/FredholmSolver/**"
+      - "CoreClm/Analytics/**"
+      - "CoreClm/Clm/**"
+      - "CoreClm/ClmSys/**"
+      - "CoreClm/Primitives/**"
+      - ".gates/fredholm/fredholm-unit.gates"
+qualifier: unit
+requires_build_of: ["CoreClm/FredholmSolverTests/FredholmSolverTests.fsproj"]
+selector:
+  unit: class
+  template: '--filter-method "{value}.*" --filter-method "{value}"'
+  joiner: " "
+  arg: "{rendered}"
+  required: true

@@ -1,0 +1,8 @@
++++
+id = "architecture-critic.system"
+mode = "extend"
+base = "sha256:dadb39e38e110a3a31a9448d9b3c8df34a0b20f7321c398212ec4bc51c098667"
++++
+- add heading "Project rules" at end
+- add clm-stl-packages at end
+- add clm-build at end

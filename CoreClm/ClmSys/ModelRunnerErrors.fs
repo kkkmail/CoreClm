@@ -13,7 +13,7 @@ module ModelRunnerErrors =
     let x = 1
 
     //type RunModelRunnerError =
-    //    | MessagingRunnerErr of MessagingError
+    //    | MessagingRunnerErr of MsgError
     //    | MissingWorkerNodeRunnerErr of RunQueueId
     //    | UnableToLoadModelDataRunnerErr of RunQueueId * ModelDataId
 
@@ -30,12 +30,12 @@ module ModelRunnerErrors =
     //type TryCancelRunQueueRunnerError =
     //    | TryLoadRunQueueRunnerErr of RunQueueId
     //    | InvalidRunQueueStatusRunnerErr of RunQueueId
-    //    | MessagingTryCancelRunQueueRunnerErr of MessagingError
+    //    | MessagingTryCancelRunQueueRunnerErr of MsgError
 
 
     //type TryRequestResultsRunnerError =
     //    | TryLoadRunQueueRunnerErr of RunQueueId
-    //    | MessagingTryRequestResultsRunnerErr of MessagingError
+    //    | MessagingTryRequestResultsRunnerErr of MsgError
 
     //type TryRunAllModelsRunnerError =
     //    | UnableToTryRunFirstModelRunnerErr
