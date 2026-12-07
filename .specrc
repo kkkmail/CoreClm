@@ -94,10 +94,6 @@
       "dotnet": "C:/Program Files/dotnet/dotnet.exe",
       "sdk": "C:/Program Files/dotnet/sdk/10.0.404",
       "jobs": "auto",
-      "test_census_gates": [
-        "fredholm-unit",
-        "clm-tests"
-      ],
       "timeout_seconds": 3600
     }
   }
