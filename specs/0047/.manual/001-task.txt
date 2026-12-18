@@ -1,0 +1,22 @@
+I want to extend the work that was done by CoreClm. One of the results is represented by an animation that shows evolution of a 
+2D system over time. C:\GitHub\CoreClm\specs\0047\.manual\data\d500k1e005g01a002i10f1E_200K.mp4 (d = 500, k = 0.1, e = 0.005, a = 0.002, 
+i = 1.0, f = 1 x 10^18, and the number of steps is 200,000). See: d500k1e005g01a002i10f1E_200K from 
+C:\GitHub\CoreClm\CoreClm\FredholmSolverTests\PoissonTests.fs . The space is enantioselectivity x amount of information transferred 
+from generation to generation. I want to add the evolution of how the information is encoded into biological systems. It is clearly 
+not a coincidence that DNA used 4 letter alphabet and the words of length 3. And it is also clear that were was no DNA at the beginning 
+of Life on Earth. So, the ability to use such word length and such number of letters must have evolved over time. Also it is also known 
+that the third codon is less important as some amino acids are encoded just by two first codons: 
+C:\GitHub\CoreClm\specs\0047\.manual\data\DNA_Coding__20221226.csv. This makes it a natural hypothesis that the third codon in 
+DNA was added later, e.g. first as error in the copy machine that started adding the third codon, while ignoring its meaning, and 
+then the meaning was found when the letter in the word was in place OR something like that. It is also interesting that 
+4 letters x words of length 3 is the not the most compact: given 12 slots and 1, 2, 3, 4, 6 letters in the alphabet, we can 
+encode 1^12 = 12, 2^6 = 64, 3^4 = 81, 4^3 = 64, 6^2 = 36 variants (amino acids). We can say that the evolution stated form some soup 
+of complex organic molecules, which together could more or less reproduce the soup under inflow of energy and outflow of entropy. 
+This means that the initial length of the words was just 1 but the alphabet was long (there were many substances involved). The first 
+step could be splitting the specializations when some substances in the soup became more responsible for information storage (started 
+becoming a tape) while others started more specializing in copying (the copy machine), and so on. This looks like, say about 2 – 4 
+discrete dimensions with small number of step points. CLM core can was tested for up to 8 dimensions, so all the machinery is in place. 
+Research the web along the lines of these ideas, then write a proposal about how to build a model or models to handles these ideas. 
+Look at CLM code only a litte so that you can understand what it did.
+Write the proposal into the next NNN MD in C:\GitHub\CoreClm\specs\0047\.manual\ folder. Remember that model(s) come first and code 
+will come later once we agree about the model(s).
