@@ -1,0 +1,115 @@
+"""Scratch engine: Poisson (tau-leap) evolution on zeta x A x L x M x sigma, same food/waste scheme as SimpleEvolutionModel.
+Only ka(x), gamma(x) and the sparse mutation kernel differ from the existing model."""
+import numpy as np, math
+from numba import njit
+AS=np.array([2,3,4,6,8,12]); LS=np.array([1,2,3,4,5]); MS=np.array([2,4,8,12,16,21,28,40,64]); SG=np.array([0.,1/3,2/3,1.])
+NZ=101; Z=np.linspace(0,25,NZ); Z0=50/3; K0=0.1; G0=0.01
+SHAPE=(NZ,len(AS),len(LS),len(MS),len(SG))
+def h(x): x=np.maximum(x,0)/Z0; return 1+x+x*x/2
+def mu(A,s,p):
+    m=p['k4']*2.0*p['mu'][A]*p['delta']**(1-s)
+    return m
+def phi(n,p): return n**p['hill']/(n**p['hill']+p['nh']**p['hill'])
+def bind(L,p): return p['b'][L]
+def R_of(A,L,M,s,p):
+    load=mu(A,s,p)/math.log2(A)
+    O=p['oA']*A+s*(p['oH']*A*L+p['oM']*M)
+    f=(1-s)*p['dir']*phi(A,p)+s*bind(L,p)*phi(M,p)
+    N=Z*((1-s)/math.log2(A)+s*L/math.log2(M))
+    return h(f*np.maximum(Z-O,0))*np.exp(-load*Z)/(1+p['tau']*N)
+def build(p):
+    ka=np.zeros(SHAPE); ok=np.zeros(SHAPE[1:4],bool)
+    for a,A in enumerate(AS):
+        for l,L in enumerate(LS):
+            for m,M in enumerate(MS):
+                if M>int(A)**int(L): continue
+                ok[a,l,m]=True
+                for s in range(len(SG)): ka[:,a,l,m,s]=R_of(int(A),int(L),int(M),SG[s],p)
+    def top(a,l): return max(i for i,M in enumerate(MS) if M<=int(AS[a])**int(LS[l]))
+    cells=np.prod(SHAPE); nd=3+8
+    dest=-np.ones((cells,nd),np.int64); pr=np.zeros((cells,nd))
+    nu=p['nu']; st=p['dz']
+    ix=lambda *t: int(np.ravel_multi_index(t,SHAPE))
+    zi=lambda z,c: int(round(z*c))
+    for a in range(SHAPE[1]):
+        for l in range(SHAPE[2]):
+            for m in range(SHAPE[3]):
+                if not ok[a,l,m]: continue
+                for s in range(SHAPE[4]):
+                    sg=SG[s]
+                    mv=[]
+                    if a+1<SHAPE[1]: mv.append((a+1,l,m,s,1.0))
+                    if a>0:
+                        m2=min(m,top(a-1,l)); keep=(AS[a-1]/AS[a])*(MS[m2]/MS[m]); mv.append((a-1,l,m2,s,keep))
+                    if l+1<SHAPE[2]: mv.append((a,l+1,m,s,1-sg*(1-p['chiL'])))
+                    if l>0:
+                        m2=min(m,top(a,l-1)); mv.append((a,l-1,m2,s,(1-sg*(1-p['chiL']))*(1-sg*(1-MS[m2]/MS[m]))))
+                    if m+1<SHAPE[3] and ok[a,l,m+1]: mv.append((a,l,m+1,s,1-sg/MS[m]))
+                    if m>0: mv.append((a,l,m-1,s,1-sg/MS[m]))
+                    if s+1<SHAPE[4]: mv.append((a,l,m,s+1,1.0))
+                    if s>0: mv.append((a,l,m,s-1,1.0))
+                    for z in range(NZ):
+                        i=ix(z,a,l,m,s); stay=1-nu*len(mv)
+                        zl,zr=max(z-1,0),min(z+1,NZ-1)
+                        dest[i,0]=i; pr[i,0]=stay*(1-2*st); dest[i,1]=ix(zl,a,l,m,s); pr[i,1]=stay*st; dest[i,2]=ix(zr,a,l,m,s); pr[i,2]=stay*st
+                        for k,(a2,l2,m2,s2,c) in enumerate(mv): dest[i,3+k]=ix(zi(z,c),a2,l2,m2,s2); pr[i,3+k]=nu
+    return ka,ok,dest,pr
+@njit
+def pois(l):
+    if l<=0: return 0.0
+    if l>1e6: return np.floor(l+np.sqrt(l)*np.random.normal()+0.5)
+    return float(np.random.poisson(l))
+@njit
+def run(ka,ga,dest,pr,start,U0,T,epochs,dt,every,seed):
+    np.random.seed(seed)
+    n=ka.size; u=np.zeros(n); u[start]=U0; f=T-U0; w=0.0; b=np.zeros(n)
+    occ=np.zeros(n,np.int64); flag=np.zeros(n,np.uint8); occ[0]=start; flag[start]=1; no=1
+    ns=epochs//every+1; snap=np.zeros((ns,n)); fs=np.zeros(ns); si=0
+    for e in range(0,epochs+1,dt):
+        if e%every==0 and si<ns: snap[si]=u; fs[si]=f/T; si+=1
+        r=min(pois(dt*1.0*w) if dt*1.0<1 else w,w); tb=0.0; td=0.0; n0=no; exp=0.0
+        for q in range(n0): exp+=u[occ[q]]*ka[occ[q]]
+        exp*=dt*max(f,0.0)/T
+        sc=1.0 if exp<=f+r else (f+r)/exp
+        for q in range(n0):
+            i=occ[q]; v=u[i]
+            if v<=0: continue
+            base=v*ka[i]*dt*max(f,0.0)/T*sc
+            for k in range(dest.shape[1]):
+                j=dest[i,k]
+                if j<0: continue
+                x=pois(base*pr[i,k])
+                if x>0:
+                    if flag[j]==0: flag[j]=1; occ[no]=j; no+=1
+                    b[j]+=x; tb+=x
+        for q in range(n0):
+            i=occ[q]; v=u[i]
+            if v>0: g=min(pois(v*ga[i]*dt),v); u[i]=v-g; td+=g
+        for q in range(no):
+            i=occ[q]; u[i]+=b[i]; b[i]=0
+        q=0
+        while q<no:                                  # drop empty cells from the occupied list
+            if u[occ[q]]<=0: flag[occ[q]]=0; no-=1; occ[q]=occ[no]
+            else: q+=1
+        f+=r-tb; w+=td-r
+        if no==0: break
+    return snap[:si],fs[:si]
+def simulate(p,epochs=200_000,dt=2,every=4000,seed=1,T=1e18,U0=1000,start=(0,5,0,3,0)):
+    ka,ok,dest,pr=build(p)
+    ga=np.full(ka.size,G0)
+    snap,fs=run((K0*ka).ravel(),ga,dest,pr,int(np.ravel_multi_index(start,SHAPE)),U0,T,epochs,dt,every,seed)
+    return snap.reshape((-1,)+SHAPE),fs
+def describe(snap,fs,every):
+    out=[]
+    for k in range(len(snap)):
+        u=snap[k]; t=u.sum()
+        if t==0: out.append((k*every,'extinct')); break
+        g=u.sum(0); a,l,m,s=np.unravel_index(g.argmax(),g.shape)
+        out.append((k*every,int(AS[a]),int(LS[l]),int(MS[m]),int(s),round(100*g.max()/t,1),round(float((u.sum((1,2,3,4))*Z).sum()/t),1),round(fs[k],4)))
+    return out
+if __name__=='__main__':
+    import time
+    p=dict(k4=.02,mu={2:.6,3:1.2,4:1.,6:2.,8:3.5,12:7.},delta=30.,hill=2,nh=10,dir=.4,b={1:.05,2:.5,3:1.,4:1.,5:.6},
+           oA=.1,oH=.1,oM=.05,tau=.02,nu=1e-6,dz=.05,chiL=.5)
+    t=time.time(); s,f=simulate(p,epochs=40_000); print('seconds',round(time.time()-t,1))
+    for r in describe(s,f,4000): print(r)
