@@ -1,0 +1,22 @@
+Increment the tool folder and the report NNN. Do not touch what’s already done and committed. Here are the answers and comments. 
+Q3. The compartments is a must because this is a part of entropy disposal channels. The other ones are emitting the gas or forming 
+the sediment -that is something that leaves the reaction area. When modeling the compartments we must take into account that they 
+may be also simply destroyed and so all their content goes back into the soup. O2 was one definitely of the first wastes (though 
+we can’t claim that it was the very first until we can prove that) for a very long time until the animals have evolved to balance 
+its production by plants. In regards to Q1, Q2, etc., I think that we need to get back to the drawing board. So, the very starting 
+point is the soup of organic and other molecules, no compartments. The chains with lengths beyond what could be tried by iterating 
+over all possible variants within reasonable time cannot be considered as a reliable "miracle" molecule(s). Estimate such a length 
+first. This is pure statistics. Now, the first evolutionary step is to increase the amount of organic content in the soup. Some 
+experiments have been performed many years ago and to prove this point. Fine, once we have enough soup, then the next step forward 
+is likely to use compartments. I’ve seen some articles that compartments come naturally in such environments. The compartments 
+allow rare enough molecules (read catalysts or catalysts with energy consumption to be more precise) to stay in a confined environment 
+at least for some time and do their work. There is no tape, copier, and replicator at this moment. We must formalize how can we 
+"measure" is something is a tape, copier, and a replicator and how "good" do they do their work and how much information is "stored" 
+here or there. Start with simplest possible cases, e.g. catalyst, auto-catalyst (like Soai reaction), etc. We must formalize how 
+to measure things first: how good a tape / copier / replicator is something. The complication is that they all work together: a 
+copier without a tape has no value and the other way around. In addition, who said that that all three: tape, copier, and replicator 
+had to appear at the same time. Rather we can say that in the soup each substance carries 3 scores: how good is it as a 
+tape / copier / replicator. Perhaps one dimension is not enough as we might need another dimension to measure the complexity of 
+the things. And as the system evolves the substances become specializing in this or that. 
+
+Perform research and experiments in this direction.
