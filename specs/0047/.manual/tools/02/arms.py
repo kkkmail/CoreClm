@@ -9,18 +9,22 @@ from43   starts from the best state of the 4 x 3 code; everything may change
 from43k1 as from43, but a change of word length destroys nothing
 swap     as free, but a letter can be dropped without any loss (the copier copies whatever letters it is given, and spare words take over)
 three    as free, but once reading starts words have three letters and keep them, whatever the number of letters ("three was chosen first")
-lucky    as free, but chance supplies at the start, for every number of letters, the best tape of up to 45 parts in all (copier, replicator, rest) that works by its shape"""
+lucky    as free, but chance supplies at the start, for every number of letters, the best tape of up to 45 parts in all (copier, replicator, rest) that works by its shape
+reader27, reader60  as free, but words can be read only once at least 27 or 60 parts of the replicator are written on the tape
+<any arm>np  the same arm with no penalty for an odd number of letters"""
 import sys, json
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from ladder import *
 def setup(arm,p):
+    if arm.endswith('np'): p['odd']=1.0; arm=arm[:-2]
     allA=[(i,0) for i in range(len(AS))]; kw=dict(start=allA)
     if arm=='step': kw['step']=True
     if arm in('twelve','twelve3'): kw['start']=[(7,0)]
     if arm=='lock': p['chi']=0.0
     if arm=='swap': p['keep']=1.0
     if arm in('twelve3','three'): p['only3']=1
+    if arm.startswith('reader'): p['rmin']=int(arm[6:])
     if arm=='lucky':
         ka,Q,M=tables(p); c,r,z=np.meshgrid(CS,RS,ZS,indexing='ij'); small=(c+r+z)<=45; kw['start']=allA+[x for x in (tuple(int(x) for x in np.unravel_index(np.where(small,(ka*Q)[:,:,:,a,0],-1).argmax(),small.shape))+(a,0) for a in range(len(AS))) if sum(x[:3])>0]
     if arm=='from43k1': p['chi']=1.0

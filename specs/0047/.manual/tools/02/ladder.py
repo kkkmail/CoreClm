@@ -27,7 +27,7 @@ def tables(p):
     Q=np.exp(-p['kap']*P*np.log(M)/np.log(A)*np.log1p(om))                                                        # only the share kap of the parts matters, on the tape as in the product
     ow=p['e0']*(np.exp(-p['gb']*(L-1))+p['hb']*(L-1)**p['hq'])*10**(-re/p['dr'])+p['floor']                          # odds of a wrong word: weak pairing of short words + handling of long ones
     ow=np.where(one,0.0,ow); ok=lambda m:np.exp(-p['kap']*np.minimum(m,p['mod'])*np.log1p(ow))                                                # share of working products of size m
-    y=1+(p['Y']-1)*re/(re+p['r1']); q=p['s1']*(z/5)*phi(M,p)/phi(4.0,p)*np.where(one,p['d'],1.0)*y*ok(z); B=1+q/(1+q/p['Bmax'])
+    y=1+(p['Y']-1)*re/(re+p['r1']); q=p['s1']*(z/5)*phi(M,p)/phi(4.0,p)*np.where(one,p['d'],1.0)*y*ok(z); q=np.where(~one&(r<p.get('rmin',0)),0.0,q); B=1+q/(1+q/p['Bmax'])   # optional rmin: words mean nothing without a replicator of that size
     cost=1+p['mu']*(c/ok(c)+r/ok(r)+z/ok(z))+p['tau']*L*P*10**(-ce/p['ds']); return B/cost,Q,top[0,0,0]
 def moves(p,ka,Q,M,free=True,freezeL=False,step=False):
     """step: reading can only start with two-letter words; otherwise it can start with any length, because nothing is written in words yet."""
@@ -41,6 +41,7 @@ def moves(p,ka,Q,M,free=True,freezeL=False,step=False):
         J=I.copy(); t=J[ax]+st; can=code&(t>=0)&(t<SHAPE[ax])&~(freezeL and ax==4)&((direct&(not step)) if st>1 else True); J[ax]=np.clip(t,0,SHAPE[ax]-1); kept=np.minimum(1.0,M[J[3],J[4]]/Mx)
         if ax==4: kept=np.where(direct,1.0,kept*p['chi'])                  # parts that work by shape go on working when reading starts; a change of word length spoils what is written
         elif st<0: kept=kept*p['keep']
+        if ax==4 and st>0: can=can&~(direct&(parts[1]<p.get('rmin',0)))                                          # optional rmin: reading cannot start without it
         for k in range(3): J[k]=near(S[k],parts[k]*kept)
         if p.get('only3') and ax==4: can=can&direct&(J[4]==2)                                                       # words have three letters from the first word on
         dest[:,7+s]=np.where(can,ix(J),-1); pr[:,7+s]=np.where(can,nu*q,0)

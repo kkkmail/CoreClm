@@ -29,10 +29,13 @@ scans: they start the number of processes given as an argument.
 | `ladder.py` | **the model as written in section 6 of the proposal**: parameter ranges, rates, moves and time stepping |
 | `check_formulas.py` | the formulas of section 6 coded a second time and compared with `ladder.py` at random points |
 | `jumps.py <n> <processes> <out.json> [<variants>]` | no time: how many parts must appear at once on the best route from the soup, per code, for `n` random parameter sets and 13 variants |
-| `jumps_table.py <jumps.json>` | the tables made from it |
+| `jumps_table.py <jumps.json>` | tables made from it, counting a path to any code, even a poor one; section 7.1 uses `yardstick.py` instead |
 | `arms.py <sets.json> <n> <epochs> <every> <processes> <out.json> <arms>` | full dynamics from the soup or from a given code; the arms are described in the file |
 | `arms_table.py <arms.json>` | reach, order of appearance and code paths per arm |
 | `stall.py <arms.json> [<arm>]` | why runs stop: better states nearby, parts needed at once, and the tape length against the copier rule |
+| `rule.py <arms.json> <arm> [<arm> ...]` | does P1 / P2 of section 7.3 tell in advance which populations climb |
+| `yardstick.py <jumps.json> <arms.json>` | the scan of `jumps.py` on the same yardstick as "climbed" (the numbers in section 7.1), what P1 and P2 each predict, and 3 × 4 against 4 × 3 without the penalty for an odd number of letters |
+| `routes.py <sets.json> <n> <processes>` | from 4 × 3 to 3 × 4 through 4 × 4 or through 3 × 3: the growth that is left after each of the two steps |
 
 `arms.py` follows the **leading** state, not the most common one. A long tape that is copied badly sheds so many failed
 copies that they outnumber it, although they all descend from it. Its check is built in: at balance the mean growth of the

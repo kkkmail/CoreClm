@@ -10,6 +10,7 @@ for r in R:
     e=r['end']; p=draw(r['seed'])
     if not e['A']: continue
     if arm in('twelve3','three'): p['only3']=1
+    if arm.startswith('reader'): p['rmin']=int(arm[6:])
     ka,Q,M=tables(p); G=ka*Q; g=G.ravel(); w=max(e['w'],e['G'])*1.002; dest,pr=moves(p,ka,Q,M,False,False,arm=='step'); a,l=ix(AS,e['A']),ix(LS,e['L']); i=np.ravel_multi_index((ix(CS,e['c']),ix(RS,e['r']),ix(ZS,e['z']),a,l),SHAPE)
     one=[j for j in dest[i] if j>=0 and g[j]>w]; two=[j for k in dest[i] if k>=0 for j in dest[k] if j>=0 and g[j]>w]
     add=np.maximum(c-e['c'],0)+np.maximum(r_-e['r'],0)+np.maximum(z-e['z'],0); cost=lambda x,y:int(add[G[:,:,:,x,y]>w].min()) if (G[:,:,:,x,y]>w).any() else 10**6
