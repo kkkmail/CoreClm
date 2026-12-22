@@ -24,7 +24,7 @@ Standalone MSBuild, Release, x64, from the repository root:
 "C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe" CoreClm/CoreClm.slnx -restore -p:Configuration=Release -p:Platform=x64 -nologo -v:m
 ```
 
-- .NET 10 (`global.json`: SDK 10.0.400, latest patch), F# with FSharp.Core derived from the pinned STL slow ring.
+- .NET 10 (`global.json`: SDK 10.0.405, latest patch), F# with FSharp.Core derived from the pinned STL slow ring.
 - **Release only, ever** (operator ruling 2026-12-05, as in STL). There is no Debug configuration: every build, test,
   pack and publish command passes `-p:Configuration=Release` (`-c Release`), never Debug, not even as a throwaway
   compile probe. No project declares a Debug `PropertyGroup` or a `<Configurations>` list, and both solutions declare
@@ -43,8 +43,8 @@ Standalone MSBuild, Release, x64, from the repository root:
 
 - **No project file carries a version number.** Every `PackageReference` is version-less; the root
   `Directory.Build.targets` declares one `PackageVersion` per package and applies it. Add a package there first.
-- **STL comes from the sibling `../Packages` feed.** `nuget.config` maps every `Softellect.*` id to it (except
-  `Softellect.OdePackInterop`, from nuget.org). Two STL rings are pinned:
+- **STL comes from the sibling `../Packages` feed.** `nuget.config` maps every `Softellect.*` id to it
+  (`Softellect.OdePackInterop` to nuget.org as well: whichever has the pinned version). Two STL rings are pinned:
   - the slow ring, `$(SoftellectSlowRingVersion)` (`Softellect.Sys`, `Messaging`, `Wcf`, `Math`, `Analytics`,
     `MessagingService`), versioned `<fsharp-core>.<build>`;
   - the DP family, `$(SoftellectDpVersion)` (`Softellect.DistributedProcessing.*`), versioned

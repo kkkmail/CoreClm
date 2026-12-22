@@ -92,7 +92,7 @@
         "CoreClm/CoreClm.slnx"
       ],
       "dotnet": "C:/Program Files/dotnet/dotnet.exe",
-      "sdk": "C:/Program Files/dotnet/sdk/10.0.404",
+      "sdk": "C:/Program Files/dotnet/sdk/10.0.405",
       "jobs": "auto",
       "timeout_seconds": 3600
     }

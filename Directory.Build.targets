@@ -70,8 +70,8 @@
     <PackageVersion Include="Softellect.DistributedProcessing.ModelGenerator" Version="$(SoftellectDpVersion)" />
     <PackageVersion Include="Softellect.DistributedProcessing.SolverRunner" Version="$(SoftellectDpVersion)" />
 
-    <!-- An external sibling's package on nuget.org, not ours to version; the version STL pins. -->
-    <PackageVersion Include="Softellect.OdePackInterop" Version="10.0.100.29" />
+    <!-- An external sibling's package, from ../Packages or nuget.org, not ours to version; the version STL pins. -->
+    <PackageVersion Include="Softellect.OdePackInterop" Version="10.0.405.30" />
 
     <!-- Third party. -->
     <PackageVersion Include="alglib.net" Version="3.19.0" />
@@ -81,17 +81,17 @@
     <PackageVersion Include="log4net" Version="3.6.0" />
     <PackageVersion Include="MathNet.Numerics" Version="5.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="2.3.14" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
-    <PackageVersion Include="Microsoft.Windows.Compatibility" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Windows.Compatibility" Version="10.0.16" />
     <PackageVersion Include="Plotly.NET" Version="6.0.0" />
     <PackageVersion Include="SQLite.Interop.dll" Version="1.0.103" />
     <PackageVersion Include="SQLProvider" Version="1.5.35" />
-    <PackageVersion Include="System.Configuration.ConfigurationManager" Version="10.0.15" />
+    <PackageVersion Include="System.Configuration.ConfigurationManager" Version="10.0.16" />
     <PackageVersion Include="System.Data.SqlClient" Version="4.9.1" />
     <PackageVersion Include="System.Data.SQLite.Core" Version="1.0.119" />
-    <PackageVersion Include="System.Formats.Asn1" Version="10.0.15" />
+    <PackageVersion Include="System.Formats.Asn1" Version="10.0.16" />
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.3" />
   </ItemGroup>
   <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' != 'true'">

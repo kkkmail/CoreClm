@@ -6,7 +6,7 @@ title = "Softellect (STL) is a package dependency"
 severity = "must"
 +++
 CLM takes the Softellect libraries as NuGet packages from the sibling `../Packages` feed (`nuget.config` maps every
-`Softellect.*` id there, except `Softellect.OdePackInterop`, which comes from nuget.org): the slow ring
+`Softellect.*` id there, and `Softellect.OdePackInterop` to nuget.org as well): the slow ring
 (`Softellect.Sys`, `Messaging`, `Wcf`, `Math`, `Analytics`, `MessagingService`) and the DP family
 (`Softellect.DistributedProcessing.*`), at the versions `CoreClm/ClmBuildInfo.ps1` pins.
 
