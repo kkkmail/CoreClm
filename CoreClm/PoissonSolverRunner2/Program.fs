@@ -84,10 +84,10 @@ module Program =
 
     let getWolframCharts (d : PoissonSolverData) c =
         [
-            getWolframChart poissonSolverId d d.fullName c FileSuffix.EeSuffix getEeData
-            getWolframChart poissonSolverId d d.fullName c FileSuffix.InfSuffix getInfData
-            getWolframChart poissonSolverId d d.fullName c FileSuffix.GammaSuffix getGammaData
-            getWolframChart poissonSolverId d d.fullName c FileSuffix.KaSuffix getKaData
+            getWolframChart poissonSolverName d d.fullName c FileSuffix.EeSuffix getEeData
+            getWolframChart poissonSolverName d d.fullName c FileSuffix.InfSuffix getInfData
+            getWolframChart poissonSolverName d d.fullName c FileSuffix.GammaSuffix getGammaData
+            getWolframChart poissonSolverName d d.fullName c FileSuffix.KaSuffix getKaData
         ]
         |> List.choose id
 

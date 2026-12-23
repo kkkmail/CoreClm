@@ -25,7 +25,7 @@ module Program =
 
 
     let getWolframChart (q : RunQueueId) (d : PoissonSolverData) (c : list<ResultSliceData<PoissonChartData>>) =
-        let w = poissonSolverId.solverWolframParams ()
+        let w = poissonSolverName.solverWolframParams ()
 
         match tryGetInputFileName w.wolframInputFolder d, tryGetOutputFileName w.wolframOutputFolder d with
         | Ok i, Ok o ->

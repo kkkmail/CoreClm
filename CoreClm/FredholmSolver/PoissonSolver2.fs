@@ -153,7 +153,7 @@ module PoissonSolver2 =
 
     /// Outputs frame data as Wolfram m file.
     let outputFrameData (model : EeInfIntModel2) (p : PoissonInitialData) (substanceData : SubstanceData) i =
-        let w = poissonSolverId.solverWolframParams ()
+        let w = poissonSolverName.solverWolframParams ()
         let name = model.intModelParams.eeInfModelParams.name
 
         match (FileName $@"{p.evolutionParam.dataFolder.value}\{(getNamePrefix name)}{i:D8}.m").tryGetFullFileName (Some w.wolframInputFolder) with
@@ -175,7 +175,7 @@ module PoissonSolver2 =
 
     /// Outputs frame data as PNG.
     let outputFramePngData (model : EeInfIntModel2) (p : PoissonInitialData) (substanceData : SubstanceData) i =
-        let w = poissonSolverId.solverWolframParams ()
+        let w = poissonSolverName.solverWolframParams ()
         let name = model.intModelParams.eeInfModelParams.name
 
         let n = $@"{p.evolutionParam.dataFolder.value}\{(getNamePrefix name)}{i:D8}"
@@ -215,7 +215,7 @@ module PoissonSolver2 =
 
 
     let outputAnimation (model : EeInfIntModel2) (p : PoissonInitialData) =
-        let w = poissonSolverId.solverWolframParams ()
+        let w = poissonSolverName.solverWolframParams ()
         let name = model.intModelParams.eeInfModelParams.name
 
         // p.evolutionParam.framesFolder does not contain Wolfram output folder.
@@ -402,8 +402,8 @@ module PoissonSolver2 =
     /// The Wolfram input (.m) and output (.png) file names of one chart of a run. Was
     /// Softellect.DistributedProcessing.SolverRunner.Implementation.tryGetWolframFileNames until STL dropped it (its
     /// spec 0225); CLM was its only consumer.
-    let tryGetWolframFileNames (solverId : SolverId) (fullName : string) (FileSuffix fileSuffix) =
-        let w = solverId.solverWolframParams ()
+    let tryGetWolframFileNames (solverName : SolverName) (fullName : string) (FileSuffix fileSuffix) =
+        let w = solverName.solverWolframParams ()
 
         let i = (FileName $"{fullName}__{fileSuffix}.m").tryGetFullFileName (Some w.wolframInputFolder)
         let o = (FileName $"{fullName}__{fileSuffix}.png").tryGetFullFileName (Some w.wolframOutputFolder)
@@ -413,8 +413,8 @@ module PoissonSolver2 =
 
     /// A Wolfram line plot of the series getData makes from a run's chart slices (oldest first). Was
     /// Softellect.DistributedProcessing.SolverRunner.Implementation.getWolframChart until STL dropped it (its spec 0225).
-    let getWolframChart solverId d fullName (c : list<ResultSliceData<'C>>) fileSuffix getData =
-        match tryGetWolframFileNames solverId fullName fileSuffix with
+    let getWolframChart solverName d fullName (c : list<ResultSliceData<'C>>) fileSuffix getData =
+        match tryGetWolframFileNames solverName fullName fileSuffix with
         | Ok i, Ok o ->
             let c1 = c |> List.rev
             let t = c1 |> List.map (fun e -> double e.t)
