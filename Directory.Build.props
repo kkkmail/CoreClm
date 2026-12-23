@@ -24,7 +24,7 @@
     The ONE read of every version this build is made of, out of the PowerShell mirror that
     PreBuild/IncrementBuildNumber.fsx writes (CoreClm/ClmBuildInfo.ps1), so neither a bump nor a re-pin rewrites a
     project file:
-      $(ClmVersion)                 the CLM family version - every assembly in this repository carries it;
+      $(ClmVersion)                 CLM's own version, <FSharp.Core version>.<build> - every assembly carries it;
       $(SoftellectSlowRingVersion)  the STL slow ring every Softellect.* library package is pinned to;
       $(SoftellectDpVersion)        the STL DP family every Softellect.DistributedProcessing.* package is pinned to.
     Directory.Build.targets names the last two in its PackageVersion items, and fails CLMVERSION on an empty read

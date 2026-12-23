@@ -1,16 +1,17 @@
-// The CLM version ring, on the Softellect (STL) pattern (STL: PreBuild/IncrementBuildNumber.fsx).
+// CLM's version, on the scheme of STL's slow ring (STL: PreBuild/IncrementBuildNumber.fsx; operator ruling 2026-12-23,
+// STL specs/0256/.manual/011).
 //
 //   dotnet fsi PreBuild/IncrementBuildNumber.fsx        // bump the CLM build counter
 //   dotnet fsi PreBuild/IncrementBuildNumber.fsx stl    // re-pin to the newest STL in ../Packages
 //
 // Two files hold every version this repository is built from, and THESE ARE ALL THIS SCRIPT WRITES:
 //
-//   CoreClm/Primitives/ClmAppVersion.fs   the CLM family's MajorVersion, MinorVersion and ClmBuildNumber literals
+//   CoreClm/Primitives/ClmAppVersion.fs   the ClmVersionPrefix and ClmBuildNumber literals
 //   CoreClm/ClmBuildInfo.ps1              the PowerShell mirror the root Directory.Build.props reads every
 //                                         <Version> and every Softellect.* pin from
 //
-// The CLM family version is <major>.<minor>.<stl-slow-ring-build>.<clm-build>: the third slot names the STL slow
-// ring the build is compiled against (a compatibility assertion, as in STL's Bird, VPN, VNC and DP families).
+// The CLM version is <FSharp.Core version>.<clm-build>. The prefix is derived, never chosen: it is the FSharp.Core
+// version the pinned STL slow ring carries in its own version. The counter only goes up; nothing resets it.
 //
 // A bump is asked for by DELETING CoreClm/.clm-version-update-lock and taken by this command; it skips while the lock
 // exists and re-creates it after bumping. No build runs this script: the root Directory.Build.targets refuses to
@@ -19,26 +20,12 @@
 //
 // A re-pin (`stl`) finds the newest STL slow ring in the repo-sibling feed ../Packages and the newest STL DP family
 // built against that same slow ring, checks every Softellect.* package the root Directory.Build.targets names is in the
-// feed at that version, and then writes both pins, stamps the third slot and RESETS the CLM counter to 1 - as an STL
-// system bump resets every STL family. It does not consult the lock: it is a command of its own.
-//
-// A FAMILY change - clmFamilyMajor / clmFamilyMinor below no longer match the literals stamped in ClmAppVersion.fs -
-// is taken by the bump command, and it too RESETS the CLM counter to 1 (8.0.161.1, not 8.0.161.2): a new family starts
-// its own count. Change the two literals, delete the lock, run the bump.
+// feed at that version, and then writes both pins, the prefix, and the CLM counter plus one. It does not consult the
+// lock: it is a command of its own.
 
 open System
 open System.IO
 open System.Text.RegularExpressions
-
-/// The CLM FAMILY version, <major>.<minor>. THIS SCRIPT IS THE ONE PLACE IT LIVES: these are the only values a human
-/// chooses, and the script stamps them into ClmAppVersion.fs and the mirror. Major is 8 (operator ruling 2026-12-05:
-/// the .NET 10 / STL-package generation). It is NOT the 7 of the data identity (VersionInfo, clm705_01), which moves
-/// only when the stored data does.
-[<Literal>]
-let clmFamilyMajor = 8
-
-[<Literal>]
-let clmFamilyMinor = 0
 
 let repoRoot = Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, ".."))
 let appVersionPath = Path.Combine(repoRoot, "CoreClm", "Primitives", "ClmAppVersion.fs")
@@ -69,28 +56,24 @@ let readMirror (name : string) : string =
     let m = Regex.Match(readText mirrorPath, $"\\$global:{name}\\s*=\\s*\"(\\d+(?:\\.\\d+){{3}})\"")
     if m.Success then m.Groups[1].Value else fail $"No four-part {name} in {mirrorPath}."
 
-let readLiteral (name : string) : int =
-    let m = Regex.Match(readText appVersionPath, $@"let\s+{name}\s*=\s*(\d+)")
-    if m.Success then int m.Groups[1].Value else fail $"No {name} literal in {appVersionPath}."
+[<Literal>]
+let CounterPattern = @"let\s+ClmBuildNumber\s*=\s*(\d+)"
 
-let readCounter () : int = readLiteral "ClmBuildNumber"
+let readCounter () : int =
+    let m = Regex.Match(readText appVersionPath, CounterPattern)
+    if m.Success then int m.Groups[1].Value else fail $"No ClmBuildNumber literal in {appVersionPath}."
 
-/// The family stamped in ClmAppVersion.fs, <major>.<minor>, to compare with the one declared above.
-let stampedFamily () =
-    let major, minor = readLiteral "MajorVersion", readLiteral "MinorVersion"
-    $"%d{major}.%d{minor}"
+/// The FSharp.Core version an STL slow ring names in its first three slots, which is the prefix of CLM's version.
+let versionPrefix (slowRing : string) : string = slowRing.Substring(0, slowRing.LastIndexOf '.')
 
-/// The fourth slot of an STL slow ring version, which a family names as its third.
-let slowRingBuild (slowRing : string) = slowRing.Split('.')[3]
-
-/// Writes the counter file and the mirror together: they must never disagree (CLMVERSION).
+/// Writes the literals and the mirror together: they must never disagree (CLMVERSION).
 let stamp (slowRing : string) (dpFamily : string) (clmBuild : int) =
-    let clmVersion = $"%d{clmFamilyMajor}.%d{clmFamilyMinor}.{slowRingBuild slowRing}.%d{clmBuild}"
+    let prefix = versionPrefix slowRing
+    let clmVersion = $"{prefix}.%d{clmBuild}"
 
     readText appVersionPath
-    |> replaceOne "the MajorVersion literal" @"let\s+MajorVersion\s*=\s*(\d+)" (string clmFamilyMajor)
-    |> replaceOne "the MinorVersion literal" @"let\s+MinorVersion\s*=\s*(\d+)" (string clmFamilyMinor)
-    |> replaceOne "the ClmBuildNumber literal" @"let\s+ClmBuildNumber\s*=\s*(\d+)" (string clmBuild)
+    |> replaceOne "the ClmVersionPrefix literal" "let\\s+ClmVersionPrefix\\s*=\\s*\"([^\"]*)\"" prefix
+    |> replaceOne "the ClmBuildNumber literal" CounterPattern (string clmBuild)
     |> writeText appVersionPath
 
     let mirrorValue name = $"\\$global:{name}\\s*=\\s*\"([^\"]*)\""
@@ -101,7 +84,7 @@ let stamp (slowRing : string) (dpFamily : string) (clmBuild : int) =
     |> replaceOne "softellectDpBuildNumber" (mirrorValue "softellectDpBuildNumber") dpFamily
     |> writeText mirrorPath
 
-    printfn $"CLM family : {clmVersion}"
+    printfn $"CLM        : {clmVersion}"
     printfn $"STL slow   : {slowRing}"
     printfn $"STL DP     : {dpFamily}"
 
@@ -152,21 +135,17 @@ let repin () =
     if currentSlow = string slowRing && currentDp = string dpFamily then
         printfn $"Already pinned to the newest STL in the feed: slow ring {currentSlow}, DP family {currentDp}. Nothing written."
     else
-        printfn $"Re-pinning STL: slow ring {currentSlow} -> {slowRing}, DP family {currentDp} -> {dpFamily}; the CLM counter resets to 1."
-        stamp (string slowRing) (string dpFamily) 1
+        printfn $"Re-pinning STL: slow ring {currentSlow} -> {slowRing}, DP family {currentDp} -> {dpFamily}."
+        stamp (string slowRing) (string dpFamily) (readCounter () + 1)
 
 let bump () =
     if File.Exists lockPath then
         printfn $"{lockPath} exists, so no CLM bump was asked for. Delete it to ask for one."
     else
-        let slowRing, dpFamily = readMirror "softellectBuildNumber", readMirror "softellectDpBuildNumber"
-        let declared, stamped = $"%d{clmFamilyMajor}.%d{clmFamilyMinor}", stampedFamily ()
-        let next = if declared = stamped then readCounter () + 1 else 1
-        stamp slowRing dpFamily next
+        let next = readCounter () + 1
+        stamp (readMirror "softellectBuildNumber") (readMirror "softellectDpBuildNumber") next
         File.WriteAllText(lockPath, DateTime.Now.ToString("o"))
-
-        if declared = stamped then printfn $"CLM build number incremented to %d{next}; {lockPath} re-created."
-        else printfn $"CLM family {stamped} -> {declared}: the CLM counter resets to 1; {lockPath} re-created."
+        printfn $"CLM build number incremented to %d{next}; {lockPath} re-created."
 
 match fsi.CommandLineArgs |> Array.skip 1 |> Array.map (fun a -> a.ToLowerInvariant()) with
 | [||] -> bump ()

@@ -58,9 +58,9 @@ Standalone MSBuild, Release, x64, from the repository root:
 
 ## Versions
 
-The CLM family version is `<major>.<minor>.<stl-slow-ring-build>.<clm-build>`, on the pattern of STL's Bird, VPN, VNC
-and DP families: the third slot names the STL slow ring CLM is compiled against. Every assembly carries it. The family
-is 8.0 (operator ruling 2026-12-05).
+CLM's version is `<FSharp.Core version>.<clm-build>`, the scheme of STL's slow ring (operator ruling 2026-12-23, STL
+`specs/0256/.manual/011`; it replaces the 8.0 family): `10.1.405.3`. Every assembly carries it. The prefix is derived
+from the pinned STL slow ring, never chosen, and the counter only goes up: nothing resets it.
 
 - **One source.** `CoreClm/ClmBuildInfo.ps1` holds the CLM version and both STL pins; the root
   `Directory.Build.props` reads `$(ClmVersion)`, `$(SoftellectSlowRingVersion)` and `$(SoftellectDpVersion)` out of
@@ -68,17 +68,14 @@ is 8.0 (operator ruling 2026-12-05).
   `PreBuild/IncrementBuildNumber.fsx` writes both files; never edit either by hand.
 - **Bump the CLM counter:** delete `CoreClm/.clm-version-update-lock`, then `dotnet fsi PreBuild/IncrementBuildNumber.fsx`.
   A build never bumps: while the lock is missing every project refuses to compile (`BUMPPENDING`).
-- **Change the family** (`<major>.<minor>`): the operator sets `clmFamilyMajor` / `clmFamilyMinor` in
-  `PreBuild/IncrementBuildNumber.fsx`, deletes the lock and runs the bump; a family change resets the counter to 1.
 - **Move to the newest STL:** `dotnet fsi PreBuild/IncrementBuildNumber.fsx stl`. It pins the newest slow ring in
-  `../Packages` that holds every pinned id, and the newest DP family built against that same ring, then resets the CLM
-  counter to 1 (as an STL system bump resets STL's families). Then build with `-restore`.
+  `../Packages` that holds every pinned id, and the newest DP family built against that same ring, takes the prefix
+  from that slow ring and adds one to the CLM counter. Then build with `-restore`.
 - **The build checks it** (root `Directory.Build.targets`, an `InitialTarget`, so restore fails too):
-  `CLMVERSION` - a version could not be read, or the mirror and `ClmAppVersion.fs` disagree; `CLMSTLRING` - the CLM
-  family or the DP pin names another STL slow ring than the one pinned.
+  `CLMVERSION` - a version could not be read, the mirror and `ClmAppVersion.fs` disagree, or the version does not start
+  with the FSharp.Core version; `CLMSTLRING` - the DP pin names another STL slow ring than the one pinned.
 - `Primitives.VersionInfo.VersionNumberValue` (`7.0.5.01`) is NOT this version: it is the data identity that names
-  the database and working folders (`clm705_01`), and moves only when stored data does. The family moving to 8 did
-  not move it.
+  the database and working folders (`clm705_01`), and moves only when stored data does.
 
 ## Elevated types (the ELEV rules)
 

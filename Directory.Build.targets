@@ -13,30 +13,29 @@
     PreBuild/Run-VersionGate.ps1). An InitialTarget, so restore fails too: an empty pin would otherwise restore the
     lowest version in the feed.
 
-      CLMVERSION  a version could not be read out of CoreClm/ClmBuildInfo.ps1, or that mirror and the counter in
-                  CoreClm/Primitives/ClmAppVersion.fs disagree - one of them was hand-edited;
-      CLMSTLRING  the CLM family, or the pinned DP family, names an STL slow ring other than the one pinned - the
-                  pins were moved without `dotnet fsi PreBuild/IncrementBuildNumber.fsx stl`, which moves them together.
+      CLMVERSION  a version could not be read out of CoreClm/ClmBuildInfo.ps1, that mirror and the literals in
+                  CoreClm/Primitives/ClmAppVersion.fs disagree, or the CLM version does not start with the FSharp.Core
+                  version - one of the files was hand-edited;
+      CLMSTLRING  the pinned DP family names an STL slow ring other than the one pinned - the pins were moved without
+                  `dotnet fsi PreBuild/IncrementBuildNumber.fsx stl`, which moves them together.
   -->
   <Target Name="ClmRequireVersions">
     <PropertyGroup>
       <_ClmAppVersionPath>$(MSBuildThisFileDirectory)CoreClm\Primitives\ClmAppVersion.fs</_ClmAppVersionPath>
-      <_ClmMajor>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ClmAppVersionPath)')), '(?&lt;=let\s+MajorVersion\s*=\s*)\d+').Value)</_ClmMajor>
-      <_ClmMinor>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ClmAppVersionPath)')), '(?&lt;=let\s+MinorVersion\s*=\s*)\d+').Value)</_ClmMinor>
+      <_ClmPrefix>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ClmAppVersionPath)')), '(?&lt;=let\s+ClmVersionPrefix\s*=\s*")\d+(\.\d+){2}(?=")').Value)</_ClmPrefix>
       <_ClmBuild>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ClmAppVersionPath)')), '(?&lt;=let\s+ClmBuildNumber\s*=\s*)\d+').Value)</_ClmBuild>
       <_StlSlowBuild>$([System.Text.RegularExpressions.Regex]::Match('$(SoftellectSlowRingVersion)', '(?&lt;=^\d+\.\d+\.\d+\.)\d+$').Value)</_StlSlowBuild>
-      <_ClmNamedSlow>$([System.Text.RegularExpressions.Regex]::Match('$(ClmVersion)', '(?&lt;=^\d+\.\d+\.)\d+(?=\.\d+$)').Value)</_ClmNamedSlow>
       <_DpNamedSlow>$([System.Text.RegularExpressions.Regex]::Match('$(SoftellectDpVersion)', '(?&lt;=^\d+\.\d+\.)\d+(?=\.\d+$)').Value)</_DpNamedSlow>
-      <_ClmComposed>$(_ClmMajor).$(_ClmMinor).$(_StlSlowBuild).$(_ClmBuild)</_ClmComposed>
+      <_ClmComposed>$(_ClmPrefix).$(_ClmBuild)</_ClmComposed>
     </PropertyGroup>
 
     <Error Code="CLMVERSION" Condition="'$(ClmVersion)' == ''" Text="No four-part clmBuildNumber found in CoreClm\ClmBuildInfo.ps1, which PreBuild/IncrementBuildNumber.fsx writes." />
     <Error Code="CLMVERSION" Condition="'$(SoftellectSlowRingVersion)' == ''" Text="No four-part softellectBuildNumber found in CoreClm\ClmBuildInfo.ps1, which PreBuild/IncrementBuildNumber.fsx writes." />
     <Error Code="CLMVERSION" Condition="'$(SoftellectDpVersion)' == ''" Text="No four-part softellectDpBuildNumber found in CoreClm\ClmBuildInfo.ps1, which PreBuild/IncrementBuildNumber.fsx writes." />
-    <Error Code="CLMVERSION" Condition="'$(_ClmMajor)' == '' Or '$(_ClmMinor)' == '' Or '$(_ClmBuild)' == ''" Text="CoreClm\Primitives\ClmAppVersion.fs lacks one of its MajorVersion, MinorVersion or ClmBuildNumber literals, which PreBuild/IncrementBuildNumber.fsx stamps." />
-    <Error Code="CLMSTLRING" Condition="'$(_ClmNamedSlow)' != '$(_StlSlowBuild)'" Text="The CLM family version $(ClmVersion) names STL slow ring $(_ClmNamedSlow), but the pinned STL slow ring is $(SoftellectSlowRingVersion). Run 'dotnet fsi PreBuild/IncrementBuildNumber.fsx stl'; it moves the pins and the family together." />
+    <Error Code="CLMVERSION" Condition="'$(_ClmPrefix)' == '' Or '$(_ClmBuild)' == ''" Text="CoreClm\Primitives\ClmAppVersion.fs lacks its ClmVersionPrefix or ClmBuildNumber literal, which PreBuild/IncrementBuildNumber.fsx stamps." />
     <Error Code="CLMSTLRING" Condition="'$(_DpNamedSlow)' != '$(_StlSlowBuild)'" Text="The pinned STL DP family $(SoftellectDpVersion) was built against STL slow ring $(_DpNamedSlow), but the pinned STL slow ring is $(SoftellectSlowRingVersion). Run 'dotnet fsi PreBuild/IncrementBuildNumber.fsx stl'; it pins a matching pair." />
     <Error Code="CLMVERSION" Condition="'$(_ClmComposed)' != '$(ClmVersion)'" Text="CoreClm\Primitives\ClmAppVersion.fs composes $(_ClmComposed) but CoreClm\ClmBuildInfo.ps1 says $(ClmVersion). Both are written by PreBuild/IncrementBuildNumber.fsx; one of them was hand-edited." />
+    <Error Code="CLMVERSION" Condition="'$(_ClmPrefix)' != '$(FSharpCoreImplicitPackageVersion)'" Text="The CLM version $(ClmVersion) does not start with the FSharp.Core version $(FSharpCoreImplicitPackageVersion) of the pinned STL slow ring $(SoftellectSlowRingVersion). Delete CoreClm/.clm-version-update-lock and run 'dotnet fsi PreBuild/IncrementBuildNumber.fsx', which writes the right one." />
   </Target>
 
   <!--
