@@ -41,7 +41,13 @@ module ContGenPrimitives =
         | ClmDefaultValueId of int64
 
         member df.value = let (ClmDefaultValueId v) = df in v
-        override df.ToString() = df.value.ToString().PadLeft(9, '0') + "L"
+
+        /// The id as an F# literal of nine digits, 000999999L. Names and generated code show an id this way.
+        member df.describe : string = df.value.ToString().PadLeft(9, '0') + "L"
+        override df.ToString() = df.describe
+
+        /// The id as a union case prints, without the leading zeros of describe.
+        member df.caseText : string = $"ClmDefaultValueId {df.value}L"
 
 
     type ClmTaskPriority =
@@ -72,6 +78,20 @@ module ContGenPrimitives =
 
         member this.value = let (ClmTaskId v) = this in v
         static member getNewId() = Guid.NewGuid() |> ClmTaskId
+
+
+    /// How many times a task generates a model, in all or still to go.
+    type RepetitionCount =
+        | RepetitionCount of int
+
+        member this.value = let (RepetitionCount v) = this in v
+        static member defaultValue : RepetitionCount = RepetitionCount 1
+
+
+    type ClmTaskCreatedOn =
+        | ClmTaskCreatedOn of DateTime
+
+        member this.value = let (ClmTaskCreatedOn v) = this in v
 
 
     //type ChartInfo =

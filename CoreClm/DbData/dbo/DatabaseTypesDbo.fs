@@ -1,9 +1,6 @@
-#nowarn "1104"
-
 namespace DbData
 
 open Newtonsoft.Json
-open FSharp.Data.Sql
 open System
 
 //open Primitives.GeneralPrimitives
@@ -14,6 +11,7 @@ open Softellect.Sys.DataAccess
 open Softellect.Messaging.Primitives
 open Softellect.Sys.Primitives
 
+open Clm.Db
 open Clm.ModelParams
 
 open ClmSys.GeneralErrors
@@ -30,18 +28,8 @@ open DbData.Configuration
 
 module DatabaseTypesDbo =
 
-    type ClmDb = SqlDataProvider<
-                    Common.DatabaseProviderTypes.MSSQLSERVER,
-                    ConnectionString = ContGenConnectionStringValue,
-                    UseOptionTypes = Common.NullableColumnType.OPTION>
-
-
-    type ClmContext = ClmDb.dataContext
-    let getDbContext (c : unit -> ConnectionString) = c().value |> ClmDb.GetDataContext
-
-
-    type RunQueueEntity = ClmContext.``dbo.RunQueueEntity``
-    type WorkerNodeEntity = ClmContext.``dbo.WorkerNodeEntity``
+    /// The clm tables at the connection the getter names now. It opens nothing: each call of the store opens its own.
+    let getDbContext (c : unit -> ConnectionString) : ClmStore = ClmStore (c().value)
 
 
     ///// Tries to reset RunQueue.

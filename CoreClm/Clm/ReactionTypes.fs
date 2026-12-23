@@ -4,7 +4,7 @@ open Substances
 
 module ReactionTypes =
 
-    let toSubstName a = a |> List.fold (fun acc r -> acc + r.ToString()) ""
+    let toSubstName a : SubstanceName = a |> List.fold (fun acc r -> acc + r.ToString()) "" |> SubstanceName
 
 
     type ReactionName =
@@ -98,14 +98,14 @@ module ReactionTypes =
 
     type ReactionInfo =
         {
-            input : list<Substance * int>
-            output : list<Substance * int>
+            input : list<Substance * Multiplicity>
+            output : list<Substance * Multiplicity>
         }
 
         member this.getName n a d =
-            let g (l : list<Substance * int>) =
+            let g (l : list<Substance * Multiplicity>) =
                 l
-                |> List.map (fun (s, n) -> (if n = 1 then "" else n.ToString() + " ") + s.name)
+                |> List.map (fun (s, Multiplicity n) -> (if n = 1 then "" else n.ToString() + " ") + s.name)
                 |> String.concat " + "
 
             let b =
@@ -118,7 +118,7 @@ module ReactionTypes =
         member this.normalized() =
             let normalize d =
                 d
-                |> List.map (fun (s, i) -> [ for _ in 0..(i-1) -> s ])
+                |> List.map (fun (s, Multiplicity i) -> [ for _ in 0..(i-1) -> s ])
                 |> List.concat
                 |> List.sort
 
@@ -133,8 +133,8 @@ module ReactionTypes =
 
         member r.info =
             {
-                input = [ (Simple Abundant, 0) ]
-                output = [ (Simple Food, 1) ]
+                input = [ (Simple Abundant, Multiplicity 0) ]
+                output = [ (Simple Food, Multiplicity 1) ]
             }
 
         member r.enantiomer = r
@@ -146,7 +146,7 @@ module ReactionTypes =
 
         member r.info =
             {
-                input = [ (Simple Waste, 1) ]
+                input = [ (Simple Waste, Multiplicity 1) ]
                 output = []
             }
 
@@ -159,8 +159,8 @@ module ReactionTypes =
 
         member r.info =
             {
-                input = [ (Simple Waste, 1) ]
-                output = [ (Simple Food, 1) ]
+                input = [ (Simple Waste, Multiplicity 1) ]
+                output = [ (Simple Food, Multiplicity 1) ]
             }
 
         member r.enantiomer = r
@@ -173,8 +173,8 @@ module ReactionTypes =
         member r.info =
             let (SynthesisReaction a) = r
             {
-                input = [ (Simple Food, 1) ]
-                output = [ (Chiral a, 1) ]
+                input = [ (Simple Food, Multiplicity 1) ]
+                output = [ (Chiral a, Multiplicity 1) ]
             }
 
         member r.aminoAcid = let (SynthesisReaction a) = r in a
@@ -183,9 +183,11 @@ module ReactionTypes =
             let (SynthesisReaction a) = r
             a.enantiomer |> SynthesisReaction
 
-        override r.ToString() =
+        member r.describe : string =
             let (SynthesisReaction a) = r
             $"{nameof(SynthesisReaction)}: {Food} -> {a}"
+
+        override r.ToString() = r.describe
 
 
     type SugCatalyst =
@@ -195,7 +197,8 @@ module ReactionTypes =
             let (SugCatalyst a) = c
             a.enantiomer |> SugCatalyst
 
-        override c.ToString() = let (SugCatalyst v) = c in v.ToString()
+        member c.name : string = let (SugCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type SugarSynthesisReaction =
@@ -206,8 +209,8 @@ module ReactionTypes =
             let p = c |> PeptideChain
 
             {
-                input = [ (Simple Food, 1); (p, 1) ]
-                output = [ (ChiralSug a, 1); (p, 1) ]
+                input = [ (Simple Food, Multiplicity 1); (p, Multiplicity 1) ]
+                output = [ (ChiralSug a, Multiplicity 1); (p, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -224,7 +227,7 @@ module ReactionTypes =
 
         override r.ToString() =
             let (SugarSynthesisReaction (s, c)) = r
-            $"{nameof(SugarSynthesisReaction)}: {Food} + {c} <-> {s} + {c}"
+            $"{nameof(SugarSynthesisReaction)}: {Food} + {c.name} <-> {s} + {c.name}"
 
 
     type DestructionReaction =
@@ -233,8 +236,8 @@ module ReactionTypes =
         member r.info =
             let (DestructionReaction a) = r
             {
-                input = [ (Chiral a, 1) ]
-                output = [ (Simple Waste, 1) ]
+                input = [ (Chiral a, Multiplicity 1) ]
+                output = [ (Simple Waste, Multiplicity 1) ]
             }
 
         member r.aminoAcid = let (DestructionReaction a) = r in a
@@ -243,9 +246,11 @@ module ReactionTypes =
             let (DestructionReaction a) = r
             a.enantiomer |> DestructionReaction
 
-        override r.ToString() =
+        member r.describe : string =
             let (DestructionReaction a) = r
             $"{nameof(DestructionReaction)}: {a} -> {Food}"
+
+        override r.ToString() = r.describe
 
 
     type SynthCatalyst =
@@ -255,7 +260,8 @@ module ReactionTypes =
             let (SynthCatalyst a) = c
             a.enantiomer |> SynthCatalyst
 
-        override c.ToString() = let (SynthCatalyst v) = c in v.ToString()
+        member c.name : string = let (SynthCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type CatalyticSynthesisReaction =
@@ -266,8 +272,8 @@ module ReactionTypes =
             let p = c |> PeptideChain
 
             {
-                input = a.info.input @ [ (p, 1) ]
-                output = a.info.output @ [ (p, 1) ]
+                input = a.info.input @ [ (p, Multiplicity 1) ]
+                output = a.info.output @ [ (p, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -288,7 +294,7 @@ module ReactionTypes =
 
         override r.ToString() =
             let (CatalyticSynthesisReaction (a, c)) = r
-            $"{nameof(CatalyticSynthesisReaction)}: {Food} + {c} <-> {a} + {c}"
+            $"{nameof(CatalyticSynthesisReaction)}: {Food} + {c.name} <-> {a.describe} + {c.name}"
 
 
     /// Catalyst, which works in synthesis reaction with energy consumption.
@@ -299,7 +305,8 @@ module ReactionTypes =
             let (EnSynthCatalyst a) = c
             a.enantiomer |> EnSynthCatalyst
 
-        override c.ToString() = let (EnSynthCatalyst v) = c in v.ToString()
+        member c.name : string = let (EnSynthCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type EnCatalyticSynthesisReaction =
@@ -310,8 +317,8 @@ module ReactionTypes =
             let p = c |> PeptideChain
 
             {
-                input = a.info.input @ [ (p, 1); (ChiralSug s, 1) ]
-                output = a.info.output @ [ (p, 1); (Simple Waste, 1) ]
+                input = a.info.input @ [ (p, Multiplicity 1); (ChiralSug s, Multiplicity 1) ]
+                output = a.info.output @ [ (p, Multiplicity 1); (Simple Waste, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -336,7 +343,7 @@ module ReactionTypes =
 
         override r.ToString() =
             let (EnCatalyticSynthesisReaction ((SynthesisReaction a), c, s)) = r
-            $"{nameof(EnCatalyticSynthesisReaction)}: {Food} + {c} + {s} -> {a} + {c} + {Waste}"
+            $"{nameof(EnCatalyticSynthesisReaction)}: {Food} + {c.name} + {s} -> {a} + {c.name} + {Waste}"
 
 
     type AcSynthCatalyst =
@@ -344,7 +351,8 @@ module ReactionTypes =
 
         member c.enantiomer = let (AcSynthCatalyst a) = c in a.enantiomer |> AcSynthCatalyst
         member c.peptide = let (AcSynthCatalyst a) = c in a.peptide
-        override c.ToString() = let (AcSynthCatalyst v) = c in v.ToString()
+        member c.name : string = let (AcSynthCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type AcCatalyticSynthesisReaction =
@@ -356,8 +364,8 @@ module ReactionTypes =
             let po = c.peptide |> PeptideChain
 
             {
-                input = a.info.input @ [ (pi, 1) ]
-                output = a.info.output @ [ (po, 1) ]
+                input = a.info.input @ [ (pi, Multiplicity 1) ]
+                output = a.info.output @ [ (po, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -378,7 +386,7 @@ module ReactionTypes =
 
         override r.ToString() =
             let (AcCatalyticSynthesisReaction ((SynthesisReaction a), (AcSynthCatalyst c))) = r
-            $"{nameof(AcCatalyticSynthesisReaction)}: {Food} + {c} -> {a} + {c.peptide}"
+            $"{nameof(AcCatalyticSynthesisReaction)}: {Food} + {c.name} -> {a} + {c.peptide.name}"
 
 
     type DestrCatalyst =
@@ -388,7 +396,8 @@ module ReactionTypes =
             let (DestrCatalyst a) = c
             a.enantiomer |> DestrCatalyst
 
-        override c.ToString() = let (DestrCatalyst v) = c in v.ToString()
+        member c.name : string = let (DestrCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type CatalyticDestructionReaction =
@@ -399,8 +408,8 @@ module ReactionTypes =
             let p = c |> PeptideChain
 
             {
-                input = a.info.input @ [ (p, 1) ]
-                output = a.info.output @ [ (p, 1) ]
+                input = a.info.input @ [ (p, Multiplicity 1) ]
+                output = a.info.output @ [ (p, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -422,7 +431,7 @@ module ReactionTypes =
 
         override r.ToString() =
             let (CatalyticDestructionReaction (a, c)) = r
-            $"{nameof(CatalyticSynthesisReaction)}: {a} + {c} -> {Waste} + {c}"
+            $"{nameof(CatalyticSynthesisReaction)}: {a.describe} + {c.name} -> {Waste} + {c.name}"
 
 
     /// Catalyst, which works in destruction reaction with energy consumption.
@@ -433,7 +442,8 @@ module ReactionTypes =
             let (EnDestrCatalyst a) = c
             a.enantiomer |> EnDestrCatalyst
 
-        override c.ToString() = let (EnDestrCatalyst v) = c in v.ToString()
+        member c.name : string = let (EnDestrCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type EnCatalyticDestructionReaction =
@@ -444,8 +454,8 @@ module ReactionTypes =
             let p = c |> PeptideChain
 
             {
-                input = a.info.input @ [ (p, 1); (ChiralSug s, 1) ]
-                output = a.info.output @ [ (p, 1); (Simple Waste, 1) ]
+                input = a.info.input @ [ (p, Multiplicity 1); (ChiralSug s, Multiplicity 1) ]
+                output = a.info.output @ [ (p, Multiplicity 1); (Simple Waste, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -470,7 +480,7 @@ module ReactionTypes =
 
         override r.ToString() =
             let (EnCatalyticDestructionReaction ((DestructionReaction a), c, s)) = r
-            $"{nameof(EnCatalyticDestructionReaction)}: {a} + {c} + {s} -> {Waste} + {c} + {Waste}"
+            $"{nameof(EnCatalyticDestructionReaction)}: {a} + {c.name} + {s} -> {Waste} + {c.name} + {Waste}"
 
 
     type AcDestrCatalyst =
@@ -481,7 +491,8 @@ module ReactionTypes =
             a.enantiomer |> AcDestrCatalyst
 
         member c.peptide = let (AcDestrCatalyst a) = c in a.peptide
-        override c.ToString() = let (AcDestrCatalyst v) = c in v.ToString()
+        member c.name : string = let (AcDestrCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type AcCatalyticDestructionReaction =
@@ -493,8 +504,8 @@ module ReactionTypes =
             let po = c.peptide |> PeptideChain
 
             {
-                input = a.info.input @ [ (pi, 1)]
-                output = a.info.output @ [ (po, 1) ]
+                input = a.info.input @ [ (pi, Multiplicity 1)]
+                output = a.info.output @ [ (po, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -515,7 +526,7 @@ module ReactionTypes =
 
         override r.ToString() =
             let (AcCatalyticDestructionReaction ((DestructionReaction a), (AcDestrCatalyst c))) = r
-            $"{nameof(AcCatalyticDestructionReaction)}: {a} + {c} -> {Waste} + {c.peptide}"
+            $"{nameof(AcCatalyticDestructionReaction)}: {a} + {c.name} -> {Waste} + {c.peptide.name}"
 
 
     /// A directed pair of amino acids forming peptide bond.
@@ -548,8 +559,8 @@ module ReactionTypes =
             let (LigationReaction (a, b)) = r
 
             {
-                input = [ (Substance.fromList a, 1); (Substance.fromList b, 1) ]
-                output = [ (Substance.fromList (a @ b), 1) ]
+                input = [ (Substance.fromList a, Multiplicity 1); (Substance.fromList b, Multiplicity 1) ]
+                output = [ (Substance.fromList (a @ b), Multiplicity 1) ]
             }
 
         member r.peptideBond =
@@ -564,8 +575,8 @@ module ReactionTypes =
 
         override r.ToString() =
             let (LigationReaction (a, b)) = r
-            let sa = toSubstName a
-            let sb = toSubstName b
+            let sa = (toSubstName a).value
+            let sb = (toSubstName b).value
             $"{nameof(LigationReaction)}: {sa} + {sb} <-> {sa + sb}"
 
 
@@ -656,7 +667,8 @@ module ReactionTypes =
             let (LigCatalyst a) = c
             a.enantiomer |> LigCatalyst
 
-        override c.ToString() = let (LigCatalyst v) = c in v.ToString()
+        member c.name : string = let (LigCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type CatalyticLigationReaction =
@@ -667,8 +679,8 @@ module ReactionTypes =
             let p = c |> PeptideChain
 
             {
-                input = [ (Substance.fromList a, 1); (Substance.fromList b, 1); (p, 1) ]
-                output = [ (Substance.fromList (a @ b), 1); (p, 1) ]
+                input = [ (Substance.fromList a, Multiplicity 1); (Substance.fromList b, Multiplicity 1); (p, Multiplicity 1) ]
+                output = [ (Substance.fromList (a @ b), Multiplicity 1); (p, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -689,9 +701,9 @@ module ReactionTypes =
 
         override r.ToString() =
             let (CatalyticLigationReaction (LigationReaction (a, b), LigCatalyst (Peptide c))) = r
-            let sa = toSubstName a
-            let sb = toSubstName b
-            let sc = toSubstName c
+            let sa = (toSubstName a).value
+            let sb = (toSubstName b).value
+            let sc = (toSubstName c).value
             $"CatalyticLigationReaction: %s{sa} + %s{sb} + %s{sc} <-> %s{sa + sb} + %s{sc}"
 
 
@@ -703,7 +715,8 @@ module ReactionTypes =
             let (EnLigCatalyst a) = c
             a.enantiomer |> EnLigCatalyst
 
-        override c.ToString() = let (EnLigCatalyst v) = c in v.ToString()
+        member c.name : string = let (EnLigCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type EnCatalyticLigationReaction =
@@ -714,8 +727,8 @@ module ReactionTypes =
             let p = c |> PeptideChain
 
             {
-                input = [ (Substance.fromList a, 1); (Substance.fromList b, 1); (p, 1); (ChiralSug s, 1) ]
-                output = [ (Substance.fromList (a @ b), 1); (p, 1); (Simple Waste, 1) ]
+                input = [ (Substance.fromList a, Multiplicity 1); (Substance.fromList b, Multiplicity 1); (p, Multiplicity 1); (ChiralSug s, Multiplicity 1) ]
+                output = [ (Substance.fromList (a @ b), Multiplicity 1); (p, Multiplicity 1); (Simple Waste, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -740,9 +753,9 @@ module ReactionTypes =
 
         override r.ToString() =
             let (EnCatalyticLigationReaction (LigationReaction (a, b), EnLigCatalyst (Peptide c), s)) = r
-            let sa = toSubstName a
-            let sb = toSubstName b
-            let sc = toSubstName c
+            let sa = (toSubstName a).value
+            let sb = (toSubstName b).value
+            let sc = (toSubstName c).value
             let ss = s.name
             sprintf "EnCatalyticLigationReaction: %s + %s + %s + %s <-> %s + %s + %s" sa sb sc ss (sa + sb) sc "waste"
 
@@ -757,7 +770,8 @@ module ReactionTypes =
             a.enantiomer |> AcFwdLigCatalyst
 
         member c.peptide = let (AcFwdLigCatalyst a) = c in a.peptide
-        override c.ToString() = let (AcFwdLigCatalyst v) = c in v.ToString()
+        member c.name : string = let (AcFwdLigCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type AcFwdCatalyticLigationReaction =
@@ -769,8 +783,8 @@ module ReactionTypes =
             let po = c.peptide |> PeptideChain
 
             {
-                input = [ (Substance.fromList a, 1); (Substance.fromList b, 1); (pi, 1) ]
-                output = [ (Substance.fromList (a @ b), 1); (po, 1) ]
+                input = [ (Substance.fromList a, Multiplicity 1); (Substance.fromList b, Multiplicity 1); (pi, Multiplicity 1) ]
+                output = [ (Substance.fromList (a @ b), Multiplicity 1); (po, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -791,8 +805,8 @@ module ReactionTypes =
 
         override r.ToString() =
             let (AcFwdCatalyticLigationReaction (LigationReaction (a, b), AcFwdLigCatalyst c)) = r
-            let sa = toSubstName a
-            let sb = toSubstName b
+            let sa = (toSubstName a).value
+            let sb = (toSubstName b).value
             $"{nameof(AcFwdCatalyticLigationReaction)}: {sa} + {sb} + {c.name} -> {sa + sb} + {c.peptide.name}"
 
 
@@ -808,7 +822,8 @@ module ReactionTypes =
             a.enantiomer |> AcBkwLigCatalyst
 
         member c.peptide = let (AcBkwLigCatalyst a) = c in a.peptide
-        override c.ToString() = let (AcBkwLigCatalyst v) = c in v.ToString()
+        member c.name : string = let (AcBkwLigCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     /// Reaction when activated catalysts splits peptide chain into parts.
@@ -821,8 +836,8 @@ module ReactionTypes =
             let po = c.peptide |> PeptideChain
 
             {
-                input = [ (Substance.fromList (a @ b), 1); (pi, 1) ]
-                output = [ (Substance.fromList a, 1); (Substance.fromList b, 1); (po, 1) ]
+                input = [ (Substance.fromList (a @ b), Multiplicity 1); (pi, Multiplicity 1) ]
+                output = [ (Substance.fromList a, Multiplicity 1); (Substance.fromList b, Multiplicity 1); (po, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -843,8 +858,8 @@ module ReactionTypes =
 
         override r.ToString() =
             let (AcBkwCatalyticLigationReaction (LigationReaction (a, b), AcBkwLigCatalyst c)) = r
-            let sa = toSubstName a
-            let sb = toSubstName b
+            let sa = (toSubstName a).value
+            let sb = (toSubstName b).value
             $"{nameof(AcBkwCatalyticLigationReaction)}: {sa} + {sb} + {c.peptide.name} <- {sa + sb} + {c.name}"
 
 
@@ -869,10 +884,8 @@ module ReactionTypes =
 
         member c.value = let (SedDirReagent v) = c in v
 
-        member c.startsWith a =
-            match c.value with
-            | h :: _ -> h = a
-            | [] -> false
+        /// The end that attaches to the resolving agent.
+        member c.firstAminoAcid : ChiralAminoAcid option = c.value |> List.tryHead
 
 
     type SedimentationDirectReaction =
@@ -882,8 +895,8 @@ module ReactionTypes =
             let (SedimentationDirectReaction (a, b)) = r
 
             {
-                input = [ (Substance.fromList a.value, 1); (Substance.fromList b.value, 1) ]
-                output = [ (AchiralSubst.Waste |> Simple, a.value.Length + b.value.Length) ]
+                input = [ (Substance.fromList a.value, Multiplicity 1); (Substance.fromList b.value, Multiplicity 1) ]
+                output = [ (AchiralSubst.Waste |> Simple, Multiplicity (a.value.Length + b.value.Length)) ]
             }
 
         member r.enantiomer =
@@ -909,8 +922,8 @@ module ReactionTypes =
         member r.info =
             let (RacemizationReaction a) = r
             {
-                input = [ (Chiral a, 1) ]
-                output = [ (Chiral a.enantiomer, 1) ]
+                input = [ (Chiral a, Multiplicity 1) ]
+                output = [ (Chiral a.enantiomer, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -929,7 +942,8 @@ module ReactionTypes =
             let (RacemizationCatalyst a) = c
             a.enantiomer |> RacemizationCatalyst
 
-        override c.ToString() = let (RacemizationCatalyst v) = c in v.ToString()
+        member c.name : string = let (RacemizationCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type CatalyticRacemizationReaction =
@@ -939,8 +953,8 @@ module ReactionTypes =
             let (CatalyticRacemizationReaction ((RacemizationReaction a), (RacemizationCatalyst c))) = r
             let p = c |> PeptideChain
             {
-                input = [ (Chiral a, 1); (p, 1) ]
-                output = [ (Chiral a.enantiomer, 1); (p, 1) ]
+                input = [ (Chiral a, Multiplicity 1); (p, Multiplicity 1) ]
+                output = [ (Chiral a.enantiomer, Multiplicity 1); (p, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -957,7 +971,7 @@ module ReactionTypes =
 
         override r.ToString() =
             let (CatalyticRacemizationReaction ((RacemizationReaction a), (RacemizationCatalyst c))) = r
-            $"{nameof(CatalyticRacemizationReaction)}: {a} + {c} <-> {a.enantiomer} + {c}"
+            $"{nameof(CatalyticRacemizationReaction)}: {a} + {c.name} <-> {a.enantiomer} + {c.name}"
 
 
     /// Catalyst, which works in racemization reaction with energy consumption.
@@ -968,7 +982,8 @@ module ReactionTypes =
             let (EnRacemCatalyst a) = c
             a.enantiomer |> EnRacemCatalyst
 
-        override c.ToString() = let (EnRacemCatalyst v) = c in v.ToString()
+        member c.name : string = let (EnRacemCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type EnCatalyticRacemizationReaction =
@@ -979,8 +994,8 @@ module ReactionTypes =
             let p = c |> PeptideChain
 
             {
-                input = a.info.input @ [ (p, 1); (ChiralSug s, 1) ]
-                output = a.info.output @ [ (p, 1); (Simple Waste, 1) ]
+                input = a.info.input @ [ (p, Multiplicity 1); (ChiralSug s, Multiplicity 1) ]
+                output = a.info.output @ [ (p, Multiplicity 1); (Simple Waste, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -1005,7 +1020,7 @@ module ReactionTypes =
 
         override r.ToString() =
             let (EnCatalyticRacemizationReaction ((RacemizationReaction a), (EnRacemCatalyst c), s)) = r
-            $"{nameof(EnCatalyticRacemizationReaction)}: {a} + {c} + {s} -> {a.enantiomer} + {c} + {Waste}"
+            $"{nameof(EnCatalyticRacemizationReaction)}: {a} + {c.name} + {s} -> {a.enantiomer} + {c.name} + {Waste}"
 
 
     type AcRacemCatalyst =
@@ -1016,7 +1031,8 @@ module ReactionTypes =
             a.enantiomer |> AcRacemCatalyst
 
         member c.peptide = let (AcRacemCatalyst a) = c in a.peptide
-        override c.ToString() = let (AcRacemCatalyst v) = c in v.ToString()
+        member c.name : string = let (AcRacemCatalyst v) = c in v.name
+        override c.ToString() = c.name
 
 
     type AcCatalyticRacemizationReaction =
@@ -1028,8 +1044,8 @@ module ReactionTypes =
             let po = c.peptide |> PeptideChain
 
             {
-                input = a.info.input @ [ (pi, 1) ]
-                output = a.info.output @ [ (po, 1) ]
+                input = a.info.input @ [ (pi, Multiplicity 1) ]
+                output = a.info.output @ [ (po, Multiplicity 1) ]
             }
 
         member r.enantiomer =
@@ -1050,7 +1066,7 @@ module ReactionTypes =
 
         override r.ToString() =
             let (AcCatalyticRacemizationReaction ((RacemizationReaction a), (AcRacemCatalyst c))) = r
-            $"{nameof(AcCatalyticRacemizationReaction)}: {a} + {c} -> {a.enantiomer} + {c.peptide}"
+            $"{nameof(AcCatalyticRacemizationReaction)}: {a} + {c.name} -> {a.enantiomer} + {c.peptide.name}"
 
 
     type ActivationReaction =
@@ -1059,15 +1075,15 @@ module ReactionTypes =
         member r.info =
             let (ActivationReaction (s, p)) = r
             {
-                input = [ (ChiralSug s, 1); (PeptideChain p, 1) ]
-                output = [ (Simple Waste, 1); (p |> ActivatedPeptide |> ActivatedPeptideChain, 1) ]
+                input = [ (ChiralSug s, Multiplicity 1); (PeptideChain p, Multiplicity 1) ]
+                output = [ (Simple Waste, Multiplicity 1); (p |> ActivatedPeptide |> ActivatedPeptideChain, Multiplicity 1) ]
             }
 
         member r.enantiomer = let (ActivationReaction (s, p)) = r in ActivationReaction (s.enantiomer, p.enantiomer)
 
         override r.ToString() =
             let (ActivationReaction (s, p)) = r
-            $"{nameof(ActivationReaction)}: {s} + {p} -> {Waste} + {ActivatedPeptide p}"
+            $"{nameof(ActivationReaction)}: {s} + {p.name} -> {Waste} + {(ActivatedPeptide p).name}"
 
 
     let inline getName i = ((^T) : (member name : 'T) (i))

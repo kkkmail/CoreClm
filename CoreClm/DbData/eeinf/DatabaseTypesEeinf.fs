@@ -2,5 +2,4 @@
 
 namespace DbData
 
-module DatabaseTypesEeinf =
-    let private x = 0
+module DatabaseTypesEeinf = begin end

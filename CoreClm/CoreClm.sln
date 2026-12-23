@@ -7,6 +7,8 @@ Project("{6EC3EE1D-3C4E-46DD-8F32-0CC8E7565705}") = "ClmSys", "ClmSys\ClmSys.fsp
 EndProject
 Project("{6EC3EE1D-3C4E-46DD-8F32-0CC8E7565705}") = "Clm", "Clm\Clm.fsproj", "{7847367F-EC02-4006-A08E-622F3259BC73}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Clm.Db", "Clm.Db\Clm.Db.csproj", "{26A4C171-443E-48A4-AA3A-8BC826E564DF}"
+EndProject
 Project("{6EC3EE1D-3C4E-46DD-8F32-0CC8E7565705}") = "ContGenServiceInfo", "ContGenServiceInfo\ContGenServiceInfo.fsproj", "{13A2CC42-EF72-4CA2-A510-8F90A39EF146}"
 EndProject
 Project("{6EC3EE1D-3C4E-46DD-8F32-0CC8E7565705}") = "ContGenService", "ContGenService\ContGenService.fsproj", "{DABBA37A-C6E3-47EF-A6C3-70276B783669}"
@@ -66,6 +68,8 @@ Global
 		{E0F610B3-4953-459C-84C1-547304C04868}.Release|x64.Build.0 = Release|x64
 		{7847367F-EC02-4006-A08E-622F3259BC73}.Release|x64.ActiveCfg = Release|x64
 		{7847367F-EC02-4006-A08E-622F3259BC73}.Release|x64.Build.0 = Release|x64
+		{26A4C171-443E-48A4-AA3A-8BC826E564DF}.Release|x64.ActiveCfg = Release|x64
+		{26A4C171-443E-48A4-AA3A-8BC826E564DF}.Release|x64.Build.0 = Release|x64
 		{13A2CC42-EF72-4CA2-A510-8F90A39EF146}.Release|x64.ActiveCfg = Release|x64
 		{13A2CC42-EF72-4CA2-A510-8F90A39EF146}.Release|x64.Build.0 = Release|x64
 		{DABBA37A-C6E3-47EF-A6C3-70276B783669}.Release|x64.ActiveCfg = Release|x64

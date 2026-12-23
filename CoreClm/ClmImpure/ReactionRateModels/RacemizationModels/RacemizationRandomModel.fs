@@ -14,6 +14,6 @@ module RacemizationRandomModel =
 
         let calculateRates rnd _ =
             let d = p.racemizationDistribution
-            getRates (p.forwardScale, d.nextDouble rnd |> Some) (None, None)
+            getRates (p.forwardScaleOpt(), d.nextDouble rnd |> Some) (None, None)
 
         member model.getRates rnd r = getRatesImpl model.dictionaryData getEnantiomer (calculateRates rnd) r

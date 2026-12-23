@@ -18,6 +18,7 @@ applies_to:
       - "CoreClm/Clm/**"
       - "CoreClm/Model/**"
       - "CoreClm/DbData/**"
+      - "CoreClm/Clm.Db/**"
       - "CoreClm/ClmSys/**"
       - "CoreClm/Primitives/**"
       - ".gates/clm/clm-tests.gates"

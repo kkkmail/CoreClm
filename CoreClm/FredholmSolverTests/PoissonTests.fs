@@ -35,29 +35,34 @@ type PoissonTests (output : ITestOutputHelper) =
     let writeLine s = output.WriteLine s
     let nullString : string = null
 
-    let createModel (mp : EeInfIntModelParams) name =
+    let createModel (mp : EeInfIntModelParams) (name : ModelName) =
         let md = mp.named name
         let model = EeInfIntModel.create md
         model
 
 
-    let runPoissonEvolution mp noOfEpochs name =
+    let writeReportLine (line : ReportLine) = writeLine line.value
+
+
+    let runPoissonEvolution mp noOfEpochs (name : ModelName) =
         let p = PoissonParam.defaultValue mp (NoOfEpochs noOfEpochs) name
-        let startInv, endInv = runPoissonEvolution writeLine p
+        let invariants = runPoissonEvolution writeReportLine p
+        let startInv = invariants.startInvariant.value
+        let endInv = invariants.endInvariant.value
         endInv.Should().Be(startInv, nullString) |> ignore
 
     // ===================================================================================
 
-    member private _.getCallerName([<CallerMemberName; Optional; DefaultParameterValue("")>] ?memberName: string) =
+    member private _.getCallerName([<CallerMemberName; Optional; DefaultParameterValue("")>] ?memberName: string) : ModelName =
         let now = DateTime.Now
         let memberName = defaultArg memberName ""
-        $"{memberName}__{now:yyyyMMdd_HHmm}"
+        ModelName $"{memberName}__{now:yyyyMMdd_HHmm}"
 
     // ===================================================================================
 
     [<Fact>]
     member _.mutationProbability2D_ShouldCreate () : unit =
-        let model = createModel mp_d100k1e01g01 "No name"
+        let model = createModel mp_d100k1e01g01 (ModelName "No name")
         let p = model.intModelParams.eeInfModelParams.kernelParams
         // let domain2D = Domain2D.create p.domainIntervals.value p.infMaxValue.value
 
@@ -100,7 +105,7 @@ type PoissonTests (output : ITestOutputHelper) =
     [<Fact>]
     member t.d100k01e01a0_100K_inf2_deltaMiddle () : unit =
         let mp = mp_d100k01e01a0.withInfMaxValue (InfMaxValue 2.0)
-        let mp1 = mp.withProtocellInitParams (ProtocellInitParams.DeltaEeInfShifted (0, 0))
+        let mp1 = mp.withProtocellInitParams (ProtocellInitParams.DeltaEeInfShifted { eeShift = GridShift 0; infShift = GridShift 0 })
         runPoissonEvolution mp1 100_000 (t.getCallerName())
 
     // ===================================================================================
@@ -117,7 +122,7 @@ type PoissonTests (output : ITestOutputHelper) =
     // [<Fact>]
     // member t.d100k1e01a0_100K_inf2_deltaMiddle () : unit =
     //     let mp = mp_d100k1e01a0.withInfMaxValue (InfMaxValue 2.0)
-    //     let mp1 = mp.withProtocellInitParams (EeInfDiffModel.ProtocellInitParams.DeltaEeInfShifted (0, 0))
+    //     let mp1 = mp.withProtocellInitParams (EeInfDiffModel.ProtocellInitParams.DeltaEeInfShifted { eeShift = GridShift 0; infShift = GridShift 0 })
     //     runPoissonEvolution mp1 100_000 (t.getCallerName())
 
     // ===================================================================================
@@ -134,7 +139,7 @@ type PoissonTests (output : ITestOutputHelper) =
     [<Fact>]
     member t.d100k1e01a0_100K_inf2_deltaMiddle () : unit =
         let mp = mp_d100k1e01a0.withInfMaxValue (InfMaxValue 2.0)
-        let mp1 = mp.withProtocellInitParams (ProtocellInitParams.DeltaEeInfShifted (0, 0))
+        let mp1 = mp.withProtocellInitParams (ProtocellInitParams.DeltaEeInfShifted { eeShift = GridShift 0; infShift = GridShift 0 })
         runPoissonEvolution mp1 100_000 (t.getCallerName())
 
     // ===================================================================================

@@ -18,7 +18,7 @@ module ClmErrors =
 
     /// All errors known in the system.
     type ClmError =
-        | AggregateErr of ClmError * List<ClmError>
+        | ClmAggregateErr of ClmError * List<ClmError>
 
         // dbo schema
         //| TryResetRunQueueErr of TryResetRunQueueError
@@ -72,7 +72,7 @@ module ClmErrors =
 
         //=========================
 
-        | InvalidSettings of string
+        | InvalidSettingsErr of string
         | SettingExn of exn
         | CreateModelRunnerMessageProcessorErr of MsgError
 
@@ -86,14 +86,15 @@ module ClmErrors =
         // These likely need to moved into better places.
         //| WorkerNodeErr of WorkerNodeError
         | ContGenServiceErr of ContGenServiceError
-        | FileErr of FileError
+        | ClmFileErr of FileError
+        | ChartFileErr of ChartFileError
         | ModelGeneratorErr of ModelGeneratorError
         //| SolverRunnerErr of SolverRunnerError
         //| WorkerNodeServiceErr of WorkerNodeServiceError
         //| ModelRunnerErr of ModelRunnerError
 
         //=========================
-        | SendMessageErr of SendMessageError
+        | ClmSendMessageErr of SendMessageError
         | ClmTimerEventErr of TimerEventError
 
         //| WcfErr of WcfError
@@ -108,16 +109,13 @@ module ClmErrors =
 
         static member addError a b =
             match a, b with
-            | AggregateErr (x, w), AggregateErr (y, z) -> AggregateErr (x, w @ (y :: z))
-            | AggregateErr (x, w), _ -> AggregateErr (x, w @ [b])
-            | _, AggregateErr (y, z) -> AggregateErr (a, y :: z)
-            | _ -> AggregateErr (a, [b])
+            | ClmAggregateErr (x, w), ClmAggregateErr (y, z) -> ClmAggregateErr (x, w @ (y :: z))
+            | ClmAggregateErr (x, w), _ -> ClmAggregateErr (x, w @ [b])
+            | _, ClmAggregateErr (y, z) -> ClmAggregateErr (a, y :: z)
+            | _ -> ClmAggregateErr (a, [b])
 
         static member (+) (a, b) = ClmError.addError a b
         member a.add b = a + b
-
-
-    let evaluate f = f()
 
 
     type UnitResult = UnitResult<ClmError>
@@ -125,20 +123,20 @@ module ClmErrors =
     type ListResult<'T> = ListResult<'T, ClmError>
     type StateWithResult<'T> = StateWithResult<'T, ClmError>
 
-    let foldErrors a = foldErrors ClmError.addError a
-    let foldToUnitResult = foldErrors >> toUnitResult
-    let addError v f = addError ClmError.addError v f
-    let toErrorOption f g r = toErrorOption ClmError.addError f g r
+    let foldClmErrors a = foldErrors ClmError.addError a
+    let foldToClmUnitResult = foldClmErrors >> toUnitResult
+    let addClmError v f = addError ClmError.addError v f
+    let toClmErrorOption f g r = toErrorOption ClmError.addError f g r
 
 
     /// The first result r1 is an earlier result and r2 is a later result
     /// and we want to sum up errors as (e2 + e1), so that to keep
     /// the latest error at the beginning.
-    let combineUnitResults (r1 : UnitResult) (r2 : UnitResult) = combineUnitResults ClmError.addError r1 r2
+    let combineClmUnitResults (r1 : UnitResult) (r2 : UnitResult) = combineUnitResults ClmError.addError r1 r2
 
 
     /// The head should contain the latest error and the tail the earliest error.
-    let foldUnitResults r = foldUnitResults ClmError.addError r
+    let foldClmUnitResults r = foldUnitResults ClmError.addError r
 
 
     type ClmErrorInfo =

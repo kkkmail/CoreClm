@@ -1,29 +1,44 @@
 ﻿namespace Clm
 
+open Softellect.Sys
 open Clm.Distributions
 open Clm.ReactionTypes
 open Clm.ReactionRatesBase
+open ClmSys.DistributionData
 
 module ReactionRateParams =
 
+    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type FoodCreationParam =
         {
             foodCreationRate : double
         }
 
+        member p.rate() : ReactionRate = ReactionRate p.foodCreationRate
+        static member create (rate : ReactionRate) : FoodCreationParam = { foodCreationRate = rate.value }
 
+
+    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type WasteRemovalParam =
         {
             wasteRemovalRate : double
         }
 
+        member p.rate() : ReactionRate = ReactionRate p.wasteRemovalRate
+        static member create (rate : ReactionRate) : WasteRemovalParam = { wasteRemovalRate = rate.value }
 
+
+    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type WasteRecyclingParam =
         {
             wasteRecyclingRate : double
         }
 
+        member p.rate() : ReactionRate = ReactionRate p.wasteRecyclingRate
+        static member create (rate : ReactionRate) : WasteRecyclingParam = { wasteRecyclingRate = rate.value }
 
+
+    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type SynthesisRandomParam =
         {
             synthesisDistribution : Distribution
@@ -31,17 +46,38 @@ module ReactionRateParams =
             backwardScale : double option
         }
 
+        member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
+        member p.backwardScaleOpt() : RateScale option = p.backwardScale |> Option.map RateScale
+
+        static member create (distribution : Distribution) (forward : RateScale option) (backward : RateScale option) : SynthesisRandomParam =
+            {
+                synthesisDistribution = distribution
+                forwardScale = forward |> Option.map _.value
+                backwardScale = backward |> Option.map _.value
+            }
+
 
     type SynthesisParam =
         | SynthRndParam of SynthesisRandomParam
 
 
+    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type SugarSynthesisRandomParam =
         {
             sugarSynthesisDistribution : Distribution
             forwardScale : double option
             backwardScale : double option
         }
+
+        member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
+        member p.backwardScaleOpt() : RateScale option = p.backwardScale |> Option.map RateScale
+
+        static member create (distribution : Distribution) (forward : RateScale option) (backward : RateScale option) : SugarSynthesisRandomParam =
+            {
+                sugarSynthesisDistribution = distribution
+                forwardScale = forward |> Option.map _.value
+                backwardScale = backward |> Option.map _.value
+            }
 
 
     type SugarSynthesisParam =
@@ -105,12 +141,23 @@ module ReactionRateParams =
         | AcCatSynthSimParam of AcCatalyticSynthesisSimilarParam
 
 
+    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type DestructionRandomParam =
         {
             destructionDistribution : Distribution
             forwardScale : double option
             backwardScale : double option
         }
+
+        member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
+        member p.backwardScaleOpt() : RateScale option = p.backwardScale |> Option.map RateScale
+
+        static member create (distribution : Distribution) (forward : RateScale option) (backward : RateScale option) : DestructionRandomParam =
+            {
+                destructionDistribution = distribution
+                forwardScale = forward |> Option.map _.value
+                backwardScale = backward |> Option.map _.value
+            }
 
 
     type DestructionParam =
@@ -187,12 +234,22 @@ module ReactionRateParams =
             }
 
 
+    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type SedimentationDirectRandomParam =
         {
             sedDirRatesEeParam : SedDirRatesEeParam
             sedDirDistribution : Distribution
             forwardScale : double option
         }
+
+        member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
+
+        static member create (eeParam : SedDirRatesEeParam) (distribution : Distribution) (forward : RateScale option) : SedimentationDirectRandomParam =
+            {
+                sedDirRatesEeParam = eeParam
+                sedDirDistribution = distribution
+                forwardScale = forward |> Option.map _.value
+            }
 
 
     type SedDirRatesInfo =
@@ -226,23 +283,43 @@ module ReactionRateParams =
         | SedDirSimParam of SedimentationDirectSimilarParam
 
 
+    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type SedimentationAllRandomParam =
         {
             sedimentationAllDistribution : Distribution
             forwardScale : double option
         }
 
+        member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
+
+        static member create (distribution : Distribution) (forward : RateScale option) : SedimentationAllRandomParam =
+            {
+                sedimentationAllDistribution = distribution
+                forwardScale = forward |> Option.map _.value
+            }
+
 
     type SedimentationAllParam =
         | SedAllRndParam of SedimentationAllRandomParam
 
 
+    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type LigationRandomParam =
         {
             ligationDistribution : Distribution
             forwardScale : double option
             backwardScale : double option
         }
+
+        member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
+        member p.backwardScaleOpt() : RateScale option = p.backwardScale |> Option.map RateScale
+
+        static member create (distribution : Distribution) (forward : RateScale option) (backward : RateScale option) : LigationRandomParam =
+            {
+                ligationDistribution = distribution
+                forwardScale = forward |> Option.map _.value
+                backwardScale = backward |> Option.map _.value
+            }
 
 
     type LigationParam =
@@ -325,11 +402,20 @@ module ReactionRateParams =
         | AcBkwCatLigSimParam of AcBkwCatalyticLigationSimilarParam
 
 
+    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type RacemizationRandomParam =
         {
             racemizationDistribution : Distribution
             forwardScale : double option
         }
+
+        member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
+
+        static member create (distribution : Distribution) (forward : RateScale option) : RacemizationRandomParam =
+            {
+                racemizationDistribution = distribution
+                forwardScale = forward |> Option.map _.value
+            }
 
 
     type RacemizationParam =

@@ -5,21 +5,96 @@ open Clm.Distributions
 open Clm.ReactionRates
 open Clm.ReactionRatesBase
 open Clm.ReactionRateParams
+open ClmSys.ContGenPrimitives
+open ClmSys.DistributionData
 //open Primitives.GeneralData
 open Softellect.Sys.Primitives
 
 module DefaultValuesExt =
 
-    /// Converts a list of 'A into a list of tuples (i, 'A) where i is a zero based int64 element number
+    /// Position of a default value in the list it comes from.
+    type DefaultValueOffset =
+        | DefaultValueOffset of int64
+
+        member this.value = let (DefaultValueOffset v) = this in v
+
+        /// The id of the value at this position: the first id of the list plus the position.
+        static member (+) (firstId : ClmDefaultValueId, offset : DefaultValueOffset) : ClmDefaultValueId =
+            ClmDefaultValueId (firstId.value + offset.value)
+
+
+    /// How many ids lie between two neighbours of the outer list, when a set of default values comes from two lists.
+    type DefaultValueStride =
+        | DefaultValueStride of int64
+
+        member this.value = let (DefaultValueStride v) = this in v
+        static member (*) (stride : DefaultValueStride, offset : DefaultValueOffset) : DefaultValueOffset = DefaultValueOffset (stride.value * offset.value)
+
+
+    /// How many times a threshold is larger than the one it is compared with.
+    type ThresholdFactor =
+        | ThresholdFactor of double
+
+        member this.value = let (ThresholdFactor v) = this in v
+
+        static member (*) (threshold : DistributionThreshold, factor : ThresholdFactor) : DistributionThreshold =
+            DistributionThreshold (threshold.value * factor.value)
+
+
+    /// A threshold as a table of default values has it. A decimal keeps the digits that are printed.
+    type TabulatedThreshold =
+        | TabulatedThreshold of decimal
+
+        member this.value = let (TabulatedThreshold v) = this in v
+        member this.toDistributionThreshold : DistributionThreshold = DistributionThreshold (double this.value)
+        static member zero = TabulatedThreshold 0.0M
+
+
+    /// A rate multiplier as a table of default values has it. A decimal keeps the digits that are printed.
+    type TabulatedMultiplier =
+        | TabulatedMultiplier of decimal
+
+        member this.value = let (TabulatedMultiplier v) = this in v
+        member this.toRateMultiplier : RateMultiplier = RateMultiplier (double this.value)
+
+
+    /// The scarcity thresholds of a set that varies catalytic synthesis and catalytic destruction together.
+    type CatalystScarcities =
+        {
+            synthesisScarcity : DistributionThreshold
+            destructionScarcity : DistributionThreshold
+        }
+
+
+    type DistributionThreshold
+        with
+
+        static member zero : DistributionThreshold = DistributionThreshold 0.0
+
+
+    type RateScale
+        with
+
+        static member zero : RateScale = RateScale 0.0
+
+
+    type RateMultiplier
+        with
+
+        /// The default direct sedimentation has one number as the mean multiplier and as the forward rate.
+        member this.toRateScale : RateScale = RateScale this.value
+
+
+    /// Converts a list of 'A into a list of tuples (i, 'A) where i is a zero based element number
     /// in the original list.
-    let withRowNumber a = a |> List.mapi (fun i e -> (int64 i, e))
+    let withRowNumber (a : list<'Item>) : list<DefaultValueOffset * 'Item> = a |> List.mapi (fun i e -> (DefaultValueOffset (int64 i), e))
 
 
     /// !!! If the list contains any duplicates, then this function will fail !!!
     /// This to simplify catching the default cases when all elements must be unique.
     /// Converts a list of unique 'A into a list of tuples (i, 'A)
-    /// where i is a zero based int64 element number in the original list.
-    let withRowNumberUniqueOrFail a =
+    /// where i is a zero based element number in the original list.
+    let withRowNumberUniqueOrFail (a : list<'Item>) : list<DefaultValueOffset * 'Item> =
         let b =
             a
             |> List.groupBy id
@@ -39,18 +114,23 @@ module DefaultValuesExt =
             failwith m
 
 
-    let defaultRateDistribution threshold mult =
-        Distribution.createTriangular { threshold = threshold; scale = Some mult; shift = None }
+    let private unitShift = DistributionShift 1.0
 
 
-    let defaultRateMultiplierDistr threshold mult = defaultRateDistribution threshold mult |> RateMultDistr
-    let defaultEeDistribution = EeDistribution.createBiDelta (Some 0.95)
-    let defaultAcFwdEeDistribution = EeDistribution.createBiDelta (Some 0.95)
+    let defaultRateDistribution (threshold : DistributionThreshold option) (mult : RateMultiplier) : Distribution =
+        Distribution.createTriangular (DistributionParams.create threshold (Some mult.toDistributionScale) None)
+
+
+    let defaultRateMultiplierDistr (threshold : DistributionThreshold option) (mult : RateMultiplier) : RateMultiplierDistribution =
+        defaultRateDistribution threshold mult |> RateMultDistr
+
+    let defaultEeDistribution = EeDistribution.createBiDelta (Some (DistributionScale 0.95))
+    let defaultAcFwdEeDistribution = EeDistribution.createBiDelta (Some (DistributionScale 0.95))
 
 
     ///  We take that a default backward reaction with activated catalyst is less susceptible
     /// to asymmetry between L and R.
-    let defaultAcBkwEeDistribution = EeDistribution.createTriDelta 0.5 (Some 0.95)
+    let defaultAcBkwEeDistribution = EeDistribution.createTriDelta (ZeroProbability 0.5) (Some (DistributionScale 0.95))
 
     let defaultEeDistributionGetter = DeltaEeDistributionGetter
     let deltaRateMultDistrGetter = DeltaRateMultDistrGetter
@@ -59,89 +139,63 @@ module DefaultValuesExt =
     type ReactionRateProviderParams
         with
 
-        static member defaultFoodCreationParam forward =
-            {
-                foodCreationRate = forward
-            }
+        static member defaultFoodCreationParam (forward : ReactionRate) =
+            FoodCreationParam.create forward
             |> FoodCreationRateParam
 
-        static member defaultWasteRemovalParam forward =
-            {
-                wasteRemovalRate = forward
-            }
+        static member defaultWasteRemovalParam (forward : ReactionRate) =
+            WasteRemovalParam.create forward
             |> WasteRemovalRateParam
 
-        static member defaultWasteRecyclingParam forward =
-            {
-                wasteRecyclingRate = forward
-            }
+        static member defaultWasteRecyclingParam (forward : ReactionRate) =
+            WasteRecyclingParam.create forward
             |> WasteRecyclingRateParam
 
         // =======================================================================================
 
-        static member defaultSynthRndParamImpl (forward, backward) =
-            {
-                synthesisDistribution = Distribution.createDelta { threshold = None; scale = None; shift = Some 1.0 }
-                forwardScale = Some forward
-                backwardScale = Some backward
-            }
+        static member defaultSynthRndParamImpl (forward : RateScale, backward : RateScale) =
+            SynthesisRandomParam.create (Distribution.createDelta (DistributionParams.create None None (Some unitShift))) (Some forward) (Some backward)
             |> SynthRndParam
 
-        static member defaultSynthRndParamImpl (forward, backward) =
-            {
-                synthesisDistribution = Distribution.createDelta { threshold = None; scale = None; shift = Some 1.0 }
-                forwardScale = forward
-                backwardScale = backward
-            }
+        static member defaultSynthRndParamImpl (forward : RateScale option, backward : RateScale option) =
+            SynthesisRandomParam.create (Distribution.createDelta (DistributionParams.create None None (Some unitShift))) forward backward
             |> SynthRndParam
 
-        static member defaultSynthRndParam (forward : double, backward : double) =
+        static member defaultSynthRndParam (forward : RateScale, backward : RateScale) =
             ReactionRateProviderParams.defaultSynthRndParamImpl (forward, backward)
             |> SynthesisRateParam
 
-        static member defaultSynthRndParam (forward : double option, backward : double option) =
+        static member defaultSynthRndParam (forward : RateScale option, backward : RateScale option) =
             ReactionRateProviderParams.defaultSynthRndParamImpl (forward, backward)
             |> SynthesisRateParam
 
         // =======================================================================================
 
-        static member defaultSugarSynthRndParamImpl ((forward, backward), threshold) =
-            {
-                sugarSynthesisDistribution = Distribution.createDelta { threshold = threshold; scale = None; shift = Some 1.0 }
-                forwardScale = forward
-                backwardScale = backward
-            }
+        static member defaultSugarSynthRndParamImpl (forward : RateScale option, backward : RateScale option, threshold : DistributionThreshold option) =
+            SugarSynthesisRandomParam.create (Distribution.createDelta (DistributionParams.create threshold None (Some unitShift))) forward backward
             |> SugarSynthRndParam
 
         // =======================================================================================
 
-        static member defaultDestrRndParamImpl (forward, backward) =
-            {
-                destructionDistribution = Distribution.createDelta { threshold = None; scale = None; shift = Some 1.0 }
-                forwardScale = Some forward
-                backwardScale = Some backward
-            }
+        static member defaultDestrRndParamImpl (forward : RateScale, backward : RateScale) =
+            DestructionRandomParam.create (Distribution.createDelta (DistributionParams.create None None (Some unitShift))) (Some forward) (Some backward)
             |> DestrRndParam
 
-        static member defaultDestrRndParamImpl (forward, backward) =
-            {
-                destructionDistribution = Distribution.createDelta { threshold = None; scale = None; shift = Some 1.0 }
-                forwardScale = forward
-                backwardScale = backward
-            }
+        static member defaultDestrRndParamImpl (forward : RateScale option, backward : RateScale option) =
+            DestructionRandomParam.create (Distribution.createDelta (DistributionParams.create None None (Some unitShift))) forward backward
             |> DestrRndParam
 
-        static member defaultDestrRndParam (forward : double, backward : double) =
+        static member defaultDestrRndParam (forward : RateScale, backward : RateScale) =
             ReactionRateProviderParams.defaultDestrRndParamImpl (forward, backward)
             |> DestructionRateParam
 
-        static member defaultDestrRndParam (forward : double option, backward : double option) =
+        static member defaultDestrRndParam (forward : RateScale option, backward : RateScale option) =
             ReactionRateProviderParams.defaultDestrRndParamImpl (forward, backward)
             |> DestructionRateParam
 
         // =======================================================================================
 
-        static member defaultCatSynthRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultCatSynthRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 synthesisParam = m
 
@@ -152,19 +206,19 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultCatSynthRndParam (m, threshold, mult) catRateGenType =
+        static member defaultCatSynthRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultCatSynthRndParamImpl (m, threshold, mult) catRateGenType
             |> CatSynthRndParam
             |> CatalyticSynthesisRateParam
 
-        static member defaultCatSynthSimParamImpl (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultCatSynthSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             {
                 catSynthParam = ReactionRateProviderParams.defaultCatSynthRndParamImpl (m, threshold, mult) (catRateGenType : CatalyticRateGenerationType)
 
                 catSynthSimParam =
                     {
                         catRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -175,14 +229,14 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultCatSynthSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultCatSynthSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultCatSynthSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> CatSynthSimParam
             |> CatalyticSynthesisRateParam
 
         // =======================================================================================
 
-        static member defaultEnCatSynthRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultEnCatSynthRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 synthesisParam = m
 
@@ -193,19 +247,19 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultEnCatSynthRndParam (m, threshold, mult) catRateGenType =
+        static member defaultEnCatSynthRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultEnCatSynthRndParamImpl (m, threshold, mult) catRateGenType
             |> EnCatSynthRndParam
             |> EnCatalyticSynthesisRateParam
 
-        static member defaultEnCatSynthSimParamImpl (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultEnCatSynthSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             {
                 enCatSynthParam = ReactionRateProviderParams.defaultEnCatSynthRndParamImpl (m, threshold, mult) (catRateGenType : CatalyticRateGenerationType)
 
                 enCatSynthSimParam =
                     {
                         enCatRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -217,14 +271,14 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultEnCatSynthSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultEnCatSynthSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultEnCatSynthSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> EnCatSynthSimParam
             |> EnCatalyticSynthesisRateParam
 
         // =======================================================================================
 
-        static member defaultAcCatSynthRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultAcCatSynthRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 synthesisParam = m
 
@@ -236,19 +290,19 @@ module DefaultValuesExt =
                     |> AcForwardRateOnlyParam
             }
 
-        static member defaultAcCatSynthRndParam (m, threshold, mult) catRateGenType =
+        static member defaultAcCatSynthRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultAcCatSynthRndParamImpl (m, threshold, mult) catRateGenType
             |> AcCatSynthRndParam
             |> AcCatalyticSynthesisRateParam
 
-        static member defaultAcCatSynthSimParamImpl (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultAcCatSynthSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             {
                 acCatSynthParam = ReactionRateProviderParams.defaultAcCatSynthRndParamImpl (m, threshold, mult) (catRateGenType : CatalyticRateGenerationType)
 
                 acCatSynthSimParam =
                     {
                         acCatRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -260,14 +314,14 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultAcCatSynthSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultAcCatSynthSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultAcCatSynthSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> AcCatSynthSimParam
             |> AcCatalyticSynthesisRateParam
 
         // =======================================================================================
 
-        static member defaultCatDestrRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultCatDestrRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 destructionParam = m
 
@@ -278,19 +332,19 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultCatDestrRndParam (m, threshold, mult) catRateGenType =
+        static member defaultCatDestrRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultCatDestrRndParamImpl (m, threshold, mult) catRateGenType
             |> CatDestrRndParam
             |> CatalyticDestructionRateParam
 
-        static member defaultCatDestrSimParamImpl (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultCatDestrSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             {
                 catDestrParam = ReactionRateProviderParams.defaultCatDestrRndParamImpl (m, threshold, mult) (catRateGenType : CatalyticRateGenerationType)
 
                 catDestrSimParam =
                     {
                         catRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -301,7 +355,7 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultCatDestrSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultCatDestrSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultCatDestrSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> CatDestrSimParam
             |> CatalyticDestructionRateParam
@@ -309,7 +363,7 @@ module DefaultValuesExt =
 
         // =======================================================================================
 
-        static member defaultEnCatDestrRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultEnCatDestrRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 destructionParam = m
 
@@ -320,19 +374,19 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultEnCatDestrRndParam (m, threshold, mult) catRateGenType =
+        static member defaultEnCatDestrRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultEnCatDestrRndParamImpl (m, threshold, mult) catRateGenType
             |> EnCatDestrRndParam
             |> EnCatalyticDestructionRateParam
 
-        static member defaultEnCatDestrSimParamImpl (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultEnCatDestrSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             {
                 enCatDestrParam = ReactionRateProviderParams.defaultEnCatDestrRndParamImpl (m, threshold, mult) (catRateGenType : CatalyticRateGenerationType)
 
                 enCatDestrSimParam =
                     {
                         enCatRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -344,7 +398,7 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultEnCatDestrSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultEnCatDestrSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultEnCatDestrSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> EnCatDestrSimParam
             |> EnCatalyticDestructionRateParam
@@ -352,7 +406,7 @@ module DefaultValuesExt =
 
         // =======================================================================================
 
-        static member defaultAcCatDestrRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultAcCatDestrRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 destructionParam = m
 
@@ -364,19 +418,19 @@ module DefaultValuesExt =
                     |> AcForwardRateOnlyParam
             }
 
-        static member defaultAcCatDestrRndParam (m, threshold, mult) catRateGenType =
+        static member defaultAcCatDestrRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultAcCatDestrRndParamImpl (m, threshold, mult) catRateGenType
             |> AcCatDestrRndParam
             |> AcCatalyticDestructionRateParam
 
-        static member defaultAcCatDestrSimParamImpl (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultAcCatDestrSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             {
                 acCatDestrParam = ReactionRateProviderParams.defaultAcCatDestrRndParamImpl (m, threshold, mult) (catRateGenType : CatalyticRateGenerationType)
 
                 acCatDestrSimParam =
                     {
                         acCatRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -388,7 +442,7 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultAcCatDestrSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultAcCatDestrSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultAcCatDestrSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> AcCatDestrSimParam
             |> AcCatalyticDestructionRateParam
@@ -396,33 +450,25 @@ module DefaultValuesExt =
 
         // =======================================================================================
 
-        static member defaultLigRndParamImpl (forward, backward) =
-            {
-                ligationDistribution = Distribution.createDelta { threshold = None; scale = None; shift = Some 1.0 }
-                forwardScale = Some forward
-                backwardScale = Some backward
-            }
+        static member defaultLigRndParamImpl (forward : RateScale, backward : RateScale) =
+            LigationRandomParam.create (Distribution.createDelta (DistributionParams.create None None (Some unitShift))) (Some forward) (Some backward)
             |> LigRndParam
 
-        static member defaultLigRndParamImpl (forward, backward) =
-            {
-                ligationDistribution = Distribution.createDelta { threshold = None; scale = None; shift = Some 1.0 }
-                forwardScale = forward
-                backwardScale = backward
-            }
+        static member defaultLigRndParamImpl (forward : RateScale option, backward : RateScale option) =
+            LigationRandomParam.create (Distribution.createDelta (DistributionParams.create None None (Some unitShift))) forward backward
             |> LigRndParam
 
-        static member defaultLigRndParam (forward : double, backward : double) =
+        static member defaultLigRndParam (forward : RateScale, backward : RateScale) =
             ReactionRateProviderParams.defaultLigRndParamImpl (forward, backward)
             |> LigationRateParam
 
-        static member defaultLigRndParam (forward : double option, backward : double option) =
+        static member defaultLigRndParam (forward : RateScale option, backward : RateScale option) =
             ReactionRateProviderParams.defaultLigRndParamImpl (forward, backward)
             |> LigationRateParam
 
         // =======================================================================================
 
-        static member defaultCatLigRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultCatLigRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 ligationParam = m
 
@@ -433,19 +479,19 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultCatLigRndParam (m, threshold, mult) catRateGenType =
+        static member defaultCatLigRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultCatLigRndParamImpl (m, threshold, mult) catRateGenType
             |> CatLigRndParam
             |> CatalyticLigationRateParam
 
-        static member defaultCatLigSimParamImpl (m, threshold, mult) simThreshold (catRateGenType : CatalyticRateGenerationType) =
+        static member defaultCatLigSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) (catRateGenType : CatalyticRateGenerationType) =
             {
                 catLigParam = ReactionRateProviderParams.defaultCatLigRndParamImpl (m, threshold, mult) catRateGenType
 
                 catLigSimParam =
                     {
                         catRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -456,14 +502,14 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultCatLigSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultCatLigSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultCatLigSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> CatLigSimParam
             |> CatalyticLigationRateParam
 
         // =======================================================================================
 
-        static member defaultEnCatLigRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultEnCatLigRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 ligationParam = m
 
@@ -474,20 +520,20 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultEnCatLigRndParam (m, threshold, mult) catRateGenType =
+        static member defaultEnCatLigRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultEnCatLigRndParamImpl (m, threshold, mult) catRateGenType
             |> EnCatLigRndParam
             |> EnCatalyticLigationRateParam
 
 
-        static member defaultEnCatLigSimParamImpl (m, threshold, mult) simThreshold (catRateGenType : CatalyticRateGenerationType) =
+        static member defaultEnCatLigSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) (catRateGenType : CatalyticRateGenerationType) =
             {
                 enCatLigParam = ReactionRateProviderParams.defaultEnCatLigRndParamImpl (m, threshold, mult) catRateGenType
 
                 enCatLigSimParam =
                     {
                         enCatRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -499,14 +545,14 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultEnCatLigSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultEnCatLigSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultEnCatLigSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> EnCatLigSimParam
             |> EnCatalyticLigationRateParam
 
         // =======================================================================================
 
-        static member defaultAcFwdCatLigRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultAcFwdCatLigRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 ligationParam = m
 
@@ -518,20 +564,20 @@ module DefaultValuesExt =
                     |> AcForwardRateOnlyParam
             }
 
-        static member defaultAcFwdCatLigRndParam (m, threshold, mult) catRateGenType =
+        static member defaultAcFwdCatLigRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultAcFwdCatLigRndParamImpl (m, threshold, mult) catRateGenType
             |> AcFwdCatLigRndParam
             |> AcFwdCatalyticLigationRateParam
 
 
-        static member defaultAcFwdCatLigSimParamImpl (m, threshold, mult) simThreshold (catRateGenType : CatalyticRateGenerationType) =
+        static member defaultAcFwdCatLigSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) (catRateGenType : CatalyticRateGenerationType) =
             {
                 acFwdCatLigParam = ReactionRateProviderParams.defaultAcFwdCatLigRndParamImpl (m, threshold, mult) catRateGenType
 
                 acFwdCatLigSimParam =
                     {
                         acCatRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -543,14 +589,14 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultAcFwdCatLigSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultAcFwdCatLigSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultAcFwdCatLigSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> AcFwdCatLigSimParam
             |> AcFwdCatalyticLigationRateParam
 
         // =======================================================================================
 
-        static member defaultAcBkwCatLigRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultAcBkwCatLigRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 ligationParam = m
 
@@ -562,20 +608,20 @@ module DefaultValuesExt =
                     |> AcForwardRateOnlyParam
             }
 
-        static member defaultAcBkwCatLigRndParam (m, threshold, mult) catRateGenType =
+        static member defaultAcBkwCatLigRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultAcBkwCatLigRndParamImpl (m, threshold, mult) catRateGenType
             |> AcBkwCatLigRndParam
             |> AcBkwCatalyticLigationRateParam
 
 
-        static member defaultAcBkwCatLigSimParamImpl (m, threshold, mult) simThreshold (catRateGenType : CatalyticRateGenerationType) =
+        static member defaultAcBkwCatLigSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) (catRateGenType : CatalyticRateGenerationType) =
             {
                 acBkwCatLigParam = ReactionRateProviderParams.defaultAcBkwCatLigRndParamImpl (m, threshold, mult) catRateGenType
 
                 acBkwCatLigSimParam =
                     {
                         acCatRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -587,72 +633,64 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultAcBkwCatLigSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultAcBkwCatLigSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultAcBkwCatLigSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> AcBkwCatLigSimParam
             |> AcBkwCatalyticLigationRateParam
 
         // =======================================================================================
 
-        static member defaultSedDirRndParamImpl (threshold, mult) =
-            {
-                sedDirRatesEeParam =
-                    {
-                        sedDirRateMultiplierDistr = defaultRateMultiplierDistr threshold mult
-                        eeDistribution = defaultEeDistribution |> Some
-                    }
-                sedDirDistribution = Distribution.createTriangular { threshold = threshold; scale = None; shift = None }
-                forwardScale = Some mult
-            }
+        static member defaultSedDirRndParamImpl (threshold : DistributionThreshold option, mult : RateMultiplier) =
+            let eeParam : SedDirRatesEeParam =
+                {
+                    sedDirRateMultiplierDistr = defaultRateMultiplierDistr threshold mult
+                    eeDistribution = defaultEeDistribution |> Some
+                }
 
-        static member defaultSedDirRndParam (threshold, mult) =
+            SedimentationDirectRandomParam.create eeParam (Distribution.createTriangular (DistributionParams.create threshold None None)) (Some mult.toRateScale)
+
+        static member defaultSedDirRndParam (threshold : DistributionThreshold option, mult : RateMultiplier) =
             ReactionRateProviderParams.defaultSedDirRndParamImpl (threshold, mult)
             |> SedDirRndParam
             |> SedimentationDirectRateParam
 
-        static member defaultSedDirSimParamImpl (threshold, mult) simThreshold =
+        static member defaultSedDirSimParamImpl (threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) =
             {
                 sedDirParam = ReactionRateProviderParams.defaultSedDirRndParamImpl (threshold, mult)
                 sedDirSimParam =
                     {
-                        sedDirSimBaseDistribution = Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                        sedDirSimBaseDistribution = Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                         getRateMultiplierDistr = deltaRateMultDistrGetter
                         getEeDistr = defaultEeDistributionGetter
                     }
             }
 
-        static member defaultSedDirSimParam (threshold, mult) simThreshold =
+        static member defaultSedDirSimParam (threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) =
             ReactionRateProviderParams.defaultSedDirSimParamImpl (threshold, mult) simThreshold
             |> SedDirSimParam
             |> SedimentationDirectRateParam
 
         // =======================================================================================
 
-        static member defaultSedAllRndParamImpl mult =
-            {
-                sedimentationAllDistribution = Distribution.createTriangular { threshold = None; scale = None; shift = None }
-                forwardScale = Some mult
-            }
+        static member defaultSedAllRndParamImpl (mult : RateScale) =
+            SedimentationAllRandomParam.create (Distribution.createTriangular (DistributionParams.create None None None)) (Some mult)
 
-        static member defaultSedAllRndParam mult =
+        static member defaultSedAllRndParam (mult : RateScale) =
             ReactionRateProviderParams.defaultSedAllRndParamImpl mult
             |> SedAllRndParam
             |> SedimentationAllRateParam
 
         // =======================================================================================
 
-        static member defaultRacemRndParamImpl forward =
-            {
-                racemizationDistribution = Distribution.createDelta { threshold = None; scale = None; shift = Some 1.0 }
-                forwardScale = Some forward
-            }
+        static member defaultRacemRndParamImpl (forward : RateScale) =
+            RacemizationRandomParam.create (Distribution.createDelta (DistributionParams.create None None (Some unitShift))) (Some forward)
             |> RacemRndParam
 
-        static member defaultRacemRndParam forward =
+        static member defaultRacemRndParam (forward : RateScale) =
             ReactionRateProviderParams.defaultRacemRndParamImpl forward
             |> RacemizationRateParam
 
-        static member defaultCatRacemRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultCatRacemRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 racemizationParam = m
                 catRacemRndEeParams =
@@ -662,19 +700,19 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultCatRacemRndParam (m, threshold, mult) catRateGenType =
+        static member defaultCatRacemRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultCatRacemRndParamImpl (m, threshold, mult) catRateGenType
             |> CatRacemRndParam
             |> CatalyticRacemizationRateParam
 
-        static member defaultCatRacemSimParam (m, threshold, mult) simThreshold (catRateGenType : CatalyticRateGenerationType) =
+        static member defaultCatRacemSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) (catRateGenType : CatalyticRateGenerationType) =
             {
                 catRacemParam = ReactionRateProviderParams.defaultCatRacemRndParamImpl (m, threshold, mult) catRateGenType
 
                 catRacemSimParam =
                     {
                         catRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -689,7 +727,7 @@ module DefaultValuesExt =
 
         // =======================================================================================
 
-        static member defaultEnCatRacemRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultEnCatRacemRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 racemizationParam = m
 
@@ -700,19 +738,19 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultEnCatRacemRndParam (m, threshold, mult) catRateGenType =
+        static member defaultEnCatRacemRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultEnCatRacemRndParamImpl (m, threshold, mult) catRateGenType
             |> EnCatRacemRndParam
             |> EnCatalyticRacemizationRateParam
 
-        static member defaultEnCatRacemSimParamImpl (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultEnCatRacemSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             {
                 enCatRacemParam = ReactionRateProviderParams.defaultEnCatRacemRndParamImpl (m, threshold, mult) (catRateGenType : CatalyticRateGenerationType)
 
                 enCatRacemSimParam =
                     {
                         enCatRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -724,7 +762,7 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultEnCatRacemSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultEnCatRacemSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultEnCatRacemSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> EnCatRacemSimParam
             |> EnCatalyticRacemizationRateParam
@@ -732,7 +770,7 @@ module DefaultValuesExt =
 
         // =======================================================================================
 
-        static member defaultAcCatRacemRndParamImpl (m, threshold, mult) catRateGenType =
+        static member defaultAcCatRacemRndParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             {
                 racemizationParam = m
 
@@ -744,19 +782,19 @@ module DefaultValuesExt =
                     |> AcForwardRateOnlyParam
             }
 
-        static member defaultAcCatRacemRndParam (m, threshold, mult) catRateGenType =
+        static member defaultAcCatRacemRndParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) catRateGenType =
             ReactionRateProviderParams.defaultAcCatRacemRndParamImpl (m, threshold, mult) catRateGenType
             |> AcCatRacemRndParam
             |> AcCatalyticRacemizationRateParam
 
-        static member defaultAcCatRacemSimParamImpl (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultAcCatRacemSimParamImpl (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             {
                 acCatRacemParam = ReactionRateProviderParams.defaultAcCatRacemRndParamImpl (m, threshold, mult) (catRateGenType : CatalyticRateGenerationType)
 
                 acCatRacemSimParam =
                     {
                         acCatRatesSimGeneration =
-                            Distribution.createUniform { threshold = simThreshold; scale = None; shift = Some 1.0 }
+                            Distribution.createUniform (DistributionParams.create simThreshold None (Some unitShift))
                             |>
                             match catRateGenType.catRatesSimGenType with
                             | DistrBased -> DistributionBased
@@ -768,20 +806,20 @@ module DefaultValuesExt =
                     }
             }
 
-        static member defaultAcCatRacemSimParam (m, threshold, mult) simThreshold catRateGenType =
+        static member defaultAcCatRacemSimParam (m, threshold : DistributionThreshold option, mult : RateMultiplier) (simThreshold : DistributionThreshold option) catRateGenType =
             ReactionRateProviderParams.defaultAcCatRacemSimParamImpl (m, threshold, mult) simThreshold catRateGenType
             |> AcCatRacemSimParam
             |> AcCatalyticRacemizationRateParam
 
         // =======================================================================================
 
-        static member defaultActivationRndParamImpl (threshold, mult) =
+        static member defaultActivationRndParamImpl (threshold : DistributionThreshold option, mult : RateMultiplier) =
             {
                 activationDistribution = defaultRateDistribution threshold mult
                 eeDistribution = defaultEeDistribution |> Some
             }
 
-        static member defaultActivationParamImpl (threshold, mult) =
+        static member defaultActivationParamImpl (threshold : DistributionThreshold option, mult : RateMultiplier) =
             ReactionRateProviderParams.defaultActivationRndParamImpl (threshold, mult)
             |> ActivationRndParam
             |> ActivationRateParam

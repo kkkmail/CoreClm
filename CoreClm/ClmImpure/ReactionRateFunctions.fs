@@ -8,6 +8,7 @@ open Clm.Substances
 open Clm.ReactionRatesBase
 open Clm.ReactionRates
 open ClmSys.DistributionData
+open ClmSys.ModelPrimitives
 open Clm.ReactionRateParams
 open Clm.ReactionTypes
 
@@ -83,7 +84,7 @@ module ReactionRateFunctions =
                 | None, None -> ()
 
 
-    let dictionaryToList (d : Dictionary<'R, (ReactionRate option * ReactionRate option)>) =
+    let dictionaryToList (d : Dictionary<'R, RateData>) =
         d
         |> List.ofSeq
         |> List.map (fun e -> e.Key, e.Value)
@@ -151,17 +152,25 @@ module ReactionRateFunctions =
     /// Samples a new value out of a given data array.
     /// If duplicates need to be excluded (ExcludeDuplicates) then
     /// excludes both found element and its enantiomer.
-    let generateValue (d : Distribution) rnd (data : array<'A>) (getEnantiomer : 'A -> 'A) coll generated =
+    /// The result is the indices taken so far, this draw included, and the value.
+    let generateValue
+        (d : Distribution)
+        (rnd : RandomValueGetter)
+        (data : array<'A>)
+        (getEnantiomer : 'A -> 'A)
+        (coll : CollisionResolutionType)
+        (generated : list<ChoiceIndex>)
+        : list<ChoiceIndex> * 'A =
 //        printfn "\n\ngenerateValue:Starting..."
 
-        let getValue next =
+        let getValue (next : ChoiceIndex) =
 //            printfn $"generateValue.getValue: next = {next}, data.Length = {data.Length}."
-            let nextVal = data.[next]
+            let nextVal = data.[next.value]
             let e = getEnantiomer nextVal
             let g a = a |> List.distinct |> List.sort, nextVal
             let x = next :: generated
 
-            match data |> Array.tryFindIndex (fun a -> a = e) with
+            match data |> Array.tryFindIndex (fun a -> a = e) |> Option.map ChoiceIndex with
             | None ->
 //                printfn $"generateValue.getValue: Unable to find index for nextVal = '{nextVal}', e = '{e}'."
                 g x
@@ -169,39 +178,40 @@ module ReactionRateFunctions =
 //                printfn $"generateValue.getValue: v = {v}."
                 g (v :: x)
 
-        let adjust next =
+        let adjust (next : ChoiceIndex) =
 //            printfn "generateValue.adjust: next = %A" next
 
-            let rec inner rem n =
+            // The walk is on the bare index: every draw passes over all the indices drawn before it.
+            let rec inner (rem : list<ChoiceIndex>) (n : int) : ChoiceIndex =
 //                printfn "generateValue.adjust.inner: n = %A" n
                 match rem with
-                | [] -> n
+                | [] -> ChoiceIndex n
                 | h :: t ->
-                    match h > n with
-                    | true -> n
-                    | false -> inner t (n + 1)
-            inner generated next
+                    match h.value > n with
+                    | true -> ChoiceIndex n
+                    | false -> n + 1 |> inner t
+            inner generated next.value
 
         match coll with
         | NoCollisionResolution ->
-            let next = d.nextN rnd data.Length
+            let next = data.Length |> ChoiceCount |> d.nextN rnd
 //            printfn "generateValue: next = %A" next
             getValue next
         | ExcludeDuplicates ->
-            let next = d.nextN rnd (data.Length - generated.Length)
+            let next = data.Length - generated.Length |> ChoiceCount |> d.nextN rnd
             let adjusted = adjust next
 //            printfn "generateValue: next = %A, adjusted = %A" next adjusted
             getValue adjusted
 
 
     /// Samples n unique values without collisions from an array.
-    let generateUniqueValues (d : Distribution) rnd (data : array<'A>) n =
+    let generateUniqueValues (d : Distribution) (rnd : RandomValueGetter) (data : array<'A>) (n : SuccessNumber) : list<'A> =
         let generate (idx, gen) =
             let (i, a) = generateValue d rnd data id ExcludeDuplicates idx
             (i, a :: gen)
 
         let (_, a) =
-            [ for _ in 1..n -> () ]
+            [ for _ in 1..n.value -> () ]
             |> List.fold (fun e _ -> generate e) ([], [])
 
         a |> List.rev
@@ -283,7 +293,7 @@ module ReactionRateFunctions =
     //    | None -> (None, None)
 
 
-    type CatRatesSimInfo<'A, 'R, 'C, 'RC when 'R : equality> =
+    type CatRatesSimInfo<'A, 'R, 'C, 'RC when 'A : equality and 'R : equality> =
         {
             reaction : 'R
             catalyst : 'C
@@ -301,7 +311,7 @@ module ReactionRateFunctions =
             inverse : 'R -> 'A
 
             /// Adjusts rate multiplier for matching reactions.
-            getMatchingReactionMult : double -> double
+            getMatchingReactionMult : RateMultiplier -> RateMultiplier
 
             getCatEnantiomer : 'C -> 'C
             catReactionCreator : ('R * 'C) -> 'RC
@@ -343,31 +353,32 @@ module ReactionRateFunctions =
 
     let calculateSimCatRates i s c e =
         let reaction = (s, c) |> i.catReactionCreator
-        let related = i.toCatRatesInfo s c e |> calculateCatRates
+        let info = i.toCatRatesInfo s c e
+        let related = info.calculateCatRates()
 //        printfn "calculateSimCatRates: related = %A" related
         updateRelatedReactions i.dictionaryData i.getCatReactEnantiomer reaction related
 
 
-    let getEeParams i cr cre rateMult d =
+    let getEeParams i (cr : RateData) (cre : RateData) (rateMult : RateMultiplier) (d : ValueAvailability) : CatRatesEeParam =
         match d with
-        | true ->
+        | ValueDefined ->
             {
                 rateMultiplierDistr = i.simParams.getRateMultiplierDistr.getDistr None rateMult
                 eeDistribution = i.simParams.getEeDistr.getDistr cr.forwardRate cre.forwardRate
             }
-        | false -> CatRatesEeParam.defaultValue
+        | ValueUndefined -> CatRatesEeParam.defaultValue
 
 
-    let getRateMult br cr cre =
+    let getRateMult (br : RateData) (cr : RateData) (cre : RateData) : RateMultiplier =
 //        printfn $"getRateMult: br = {br}, cr = {cr}, cre = {cre}."
         match cr.forwardRate, cre.forwardRate, cr.backwardRate, cre.backwardRate with
         | Some (ReactionRate a), Some (ReactionRate b), _, _ ->
             match br.forwardRate with
-            | Some (ReactionRate c) -> (a + b) / 2.0 / c
+            | Some (ReactionRate c) -> (a + b) / 2.0 / c |> RateMultiplier
             | None -> failwith "calculateSimRates::calculateCatRates::FUBAR #1..."
         | _, _, Some (ReactionRate a), Some (ReactionRate b) ->
             match br.backwardRate with
-            | Some (ReactionRate c) -> (a + b) / 2.0 / c
+            | Some (ReactionRate c) -> (a + b) / 2.0 / c |> RateMultiplier
             | None -> failwith "calculateSimRates::calculateCatRates::FUBAR #2..."
         | _ -> failwith "calculateSimRates::calculateCatRates::FUBAR #3..."
 
@@ -381,7 +392,7 @@ module ReactionRateFunctions =
 
     /// TODO kk:20210209 - This function may and will produce statistical collisions.
     /// See: https://github.com/kkkmail/CoreClm/issues/4
-    let chooseData i (aa : list<'A>) =
+    let chooseData i (aa : list<'A>) : list<'A * ValueAvailability> =
         let a =
 //            let sng =
 //                i.rnd
@@ -410,10 +421,13 @@ module ReactionRateFunctions =
                 let isDefined j x =
                     let b = (i.inverse (i.reaction)) = x
 
-                    match b, d.value.distributionParams.threshold with
-                    | true, _ -> true
-                    | false, Some t -> (double j) < t * (double aa.Length)
-                    | false, None -> true
+                    match b, d.value.distributionParams.thresholdOpt() with
+                    | true, _ -> ValueDefined
+                    | false, Some t ->
+                        match (double j) < t.value * (double aa.Length) with
+                        | true -> ValueDefined
+                        | false -> ValueUndefined
+                    | false, None -> ValueDefined
 
                 aa
                 |> List.map(fun a -> i.rnd.nextDouble(), a)
@@ -423,12 +437,12 @@ module ReactionRateFunctions =
         a
 
 
-    let getSimRates i aa getEeParams rateMult =
+    let getSimRates i aa (getEeParams : RateMultiplier -> ValueAvailability -> CatRatesEeParam) (rateMult : RateMultiplier) =
 //        printfn "getSimRates: aa = %A\n" ("[ " + (aa |> List.fold (fun acc r -> acc + (if acc <> "" then "; " else "") + r.ToString()) "") + " ]")
 
         let x =
             chooseData i aa
-            |> List.map (fun (e, b) -> e, b, match b with | true -> i.getMatchingReactionMult rateMult | false -> 0.0)
+            |> List.map (fun (e, b) -> e, b, match b with | ValueDefined -> i.getMatchingReactionMult rateMult | ValueUndefined -> RateMultiplier 0.0)
 
 //        x
 //        |> List.filter (fun (_, b, _) -> b)
@@ -464,26 +478,29 @@ module ReactionRateFunctions =
         b
 
 
-    let calculateSimRates<'A, 'R, 'C, 'RC when 'A : equality and 'R : equality> (i : CatRatesSimInfo<'A, 'R, 'C, 'RC>) =
-        let r = (i.reaction, i.catalyst) |> i.catReactionCreator
-        let re = (i.reaction, i.getCatEnantiomer i.catalyst) |> i.catReactionCreator
-        let br = i.getBaseRates i.reaction // (bf, bb)
-        let cr = r |> i.getBaseCatRates // (f, b)
-        let aa = i.getReactionData i.reaction
+    type CatRatesSimInfo<'A, 'R, 'C, 'RC when 'A : equality and 'R : equality>
+        with
+
+        member i.calculateSimRates() : RateData =
+            let r = (i.reaction, i.catalyst) |> i.catReactionCreator
+            let re = (i.reaction, i.getCatEnantiomer i.catalyst) |> i.catReactionCreator
+            let br = i.getBaseRates i.reaction // (bf, bb)
+            let cr = r |> i.getBaseCatRates // (f, b)
+            let aa = i.getReactionData i.reaction
 
 //        printfn "calculateSimRates: r = %s\n\n" (r.ToString())
 
-        match (cr.forwardRate, cr.backwardRate) with
-        | None, None -> getSimNoRates i i.simReactionCreator aa i.reaction
-        | _ ->
-            let cre = re |> i.getBaseCatRates
-            let rateMult = getRateMult br cr cre
+            match (cr.forwardRate, cr.backwardRate) with
+            | None, None -> getSimNoRates i i.simReactionCreator aa i.reaction
+            | _ ->
+                let cre = re |> i.getBaseCatRates
+                let rateMult = getRateMult br cr cre
 //            printfn "calculateSimRates: br = %s, cr = %s, cre = %s, rateMult = %A\n" (br.ToString()) (cr.ToString()) (cre.ToString()) rateMult
-            let getEeParams = getEeParams i cr cre
-            getSimRates i aa getEeParams rateMult
-        |> ignore
+                let getEeParams = getEeParams i cr cre
+                getSimRates i aa getEeParams rateMult
+            |> ignore
 
-        cr
+            cr
 
 
     let calculateActivationRates (i : ActivationRandomInfo) (r : ActivationReaction) =
@@ -491,11 +508,11 @@ module ReactionRateFunctions =
         let re = (s.enantiomer, p) |> ActivationReaction
 
         let rf, rfe =
-            let k0 = i.activationParam.activationDistribution.nextDouble i.rnd
+            let (DistributionValue k0) = i.activationParam.activationDistribution.nextDouble i.rnd
 
             match i.activationParam.eeDistribution with
             | Some df ->
-                let fEe = df.nextDouble i.rnd
+                let (EnantiomericExcess fEe) = df.nextDouble i.rnd
 
                 let kf = k0 * (1.0 + fEe)
                 let kfe = k0 * (1.0 - fEe)
@@ -509,35 +526,38 @@ module ReactionRateFunctions =
         }
 
 
-    let calculateSedDirRates (i : SedDirRatesInfo) =
-        let reaction = (i.sedFormingSubst, i.sedDirAgent) |> SedimentationDirectReaction
-        let re = (i.sedFormingSubst, i.sedDirAgent.enantiomer) |> SedimentationDirectReaction
+    type SedDirRatesInfo
+        with
 
-        let rf, rfe =
-            let k =
-                match i.rateGenerationType with
-                | RandomChoice -> i.eeParams.sedDirRateMultiplierDistr.nextDouble i.rnd
+        member i.calculateSedDirRates() : RelatedReactions<SedimentationDirectReaction> =
+            let reaction = (i.sedFormingSubst, i.sedDirAgent) |> SedimentationDirectReaction
+            let re = (i.sedFormingSubst, i.sedDirAgent.enantiomer) |> SedimentationDirectReaction
 
-            match k, i.eeParams.eeDistribution with
-            | Some k0, Some df ->
-                let s0 = i.getBaseRates reaction
-                let fEe = df.nextDouble i.rnd
+            let rf, rfe =
+                let k =
+                    match i.rateGenerationType with
+                    | RandomChoice -> i.eeParams.sedDirRateMultiplierDistr.nextDouble i.rnd
 
-                let kf = k0 * (1.0 + fEe)
-                let kfe = k0 * (1.0 - fEe)
+                match k, i.eeParams.eeDistribution with
+                | Some (RateMultiplier k0), Some df ->
+                    let s0 = i.getBaseRates reaction
+                    let (EnantiomericExcess fEe) = df.nextDouble i.rnd
 
-                let (rf, rfe) =
-                    match s0.forwardRate with
-                    | Some (ReactionRate sf) -> (kf * sf |> ReactionRate |> Some, kfe * sf |> ReactionRate |> Some)
-                    | None -> (None, None)
+                    let kf = k0 * (1.0 + fEe)
+                    let kfe = k0 * (1.0 - fEe)
 
-                (rf, rfe)
-            | _ -> (None, None)
+                    let (rf, rfe) =
+                        match s0.forwardRate with
+                        | Some (ReactionRate sf) -> (kf * sf |> ReactionRate |> Some, kfe * sf |> ReactionRate |> Some)
+                        | None -> (None, None)
 
-        {
-            primary = { forwardRate = rf; backwardRate = None }
-            similar = [ { reaction = re; rateData = { forwardRate = rfe; backwardRate = None } } ]
-        }
+                    (rf, rfe)
+                | _ -> (None, None)
+
+            {
+                primary = { forwardRate = rf; backwardRate = None }
+                similar = [ { reaction = re; rateData = { forwardRate = rfe; backwardRate = None } } ]
+            }
 
 
     type SedDirRatesSimInfo =
@@ -549,55 +569,55 @@ module ReactionRateFunctions =
             dictionaryData : DictionaryData<SedimentationDirectReaction>
         }
 
+        member i.calculateSedDirSimRates() : RateData =
+            let r = (i.sedDirRatesInfo.sedFormingSubst, i.sedDirRatesInfo.sedDirAgent) |> SedimentationDirectReaction
+            let re = (i.sedDirRatesInfo.sedFormingSubst, i.sedDirRatesInfo.sedDirAgent.enantiomer) |> SedimentationDirectReaction
 
-    let calculateSedDirSimRates (i : SedDirRatesSimInfo) =
-        let r = (i.sedDirRatesInfo.sedFormingSubst, i.sedDirRatesInfo.sedDirAgent) |> SedimentationDirectReaction
-        let re = (i.sedDirRatesInfo.sedFormingSubst, i.sedDirRatesInfo.sedDirAgent.enantiomer) |> SedimentationDirectReaction
+            let cr = i.sedDirRatesInfo.getBaseRates r
 
-        let cr = i.sedDirRatesInfo.getBaseRates r
+            let calculateSedDirRates s c ee =
+                let reaction = (s, c) |> SedimentationDirectReaction
+                let info = { i.sedDirRatesInfo with sedFormingSubst = s; sedDirAgent = c; eeParams = ee }
+                let related = info.calculateSedDirRates()
+                updateRelatedReactions i.dictionaryData (fun e -> e.enantiomer) reaction related
 
-        let calculateSedDirRates s c ee =
-            let reaction = (s, c) |> SedimentationDirectReaction
-            let related = calculateSedDirRates { i.sedDirRatesInfo with sedFormingSubst = s; sedDirAgent = c; eeParams = ee }
-            updateRelatedReactions i.dictionaryData (fun e -> e.enantiomer) reaction related
+            match cr.forwardRate with
+            | None ->
+                i.aminoAcids
+                |> List.map (fun a -> i.reagents.[a])
+                |> List.concat
+                |> List.map (fun e -> calculateSedDirRates e i.sedDirRatesInfo.sedDirAgent SedDirRatesEeParam.defaultValue)
+                |> ignore
+            | Some (ReactionRate a) ->
+                let cre = re |> i.sedDirRatesInfo.getBaseRates
 
-        match cr.forwardRate with
-        | None ->
-            i.aminoAcids
-            |> List.map (fun a -> i.reagents.[a])
-            |> List.concat
-            |> List.map (fun e -> calculateSedDirRates e i.sedDirRatesInfo.sedDirAgent SedDirRatesEeParam.defaultValue)
-            |> ignore
-        | Some (ReactionRate a) ->
-            let cre = re |> i.sedDirRatesInfo.getBaseRates
+                let (DistributionValue m) =
+                    match i.sedDirRatesInfo.eeParams.sedDirRateMultiplierDistr.value with
+                    | Some v -> v.mean
+                    | None -> DistributionValue 1.0
 
-            let m =
-                match i.sedDirRatesInfo.eeParams.sedDirRateMultiplierDistr.value with
-                | Some v -> v.mean
-                | None -> 1.0
+                let rateMult =
+                    match cre.forwardRate with
+                    | Some (ReactionRate b) ->(a + b) / 2.0 / m |> RateMultiplier
+                    | _ -> failwith "calculateSedDirSimRates::calculateCatRates::FUBAR #1..."
 
-            let rateMult =
-                match cre.forwardRate with
-                | Some (ReactionRate b) ->(a + b) / 2.0 / m
-                | _ -> failwith "calculateSedDirSimRates::calculateCatRates::FUBAR #1..."
+                let getEeParams d =
+                    match d with
+                    | ValueDefined ->
+                        {
+                            sedDirRateMultiplierDistr = i.simParams.getRateMultiplierDistr.getDistr None rateMult
+                            eeDistribution = i.simParams.getEeDistr.getDistr cr.forwardRate cre.forwardRate
+                        }
+                    | ValueUndefined -> SedDirRatesEeParam.defaultValue
 
-            let getEeParams d =
-                match d with
-                | true ->
-                    {
-                        sedDirRateMultiplierDistr = i.simParams.getRateMultiplierDistr.getDistr None rateMult
-                        eeDistribution = i.simParams.getEeDistr.getDistr cr.forwardRate cre.forwardRate
-                    }
-                | false -> SedDirRatesEeParam.defaultValue
+                i.aminoAcids
+                |> List.map (fun a -> i.reagents.[a], i.simParams.sedDirSimBaseDistribution.isDefined i.sedDirRatesInfo.rnd)
+                |> List.map (fun (e, b) -> e |> List.map (fun a -> (a, b)))
+                |> List.concat
+                |> List.map (fun (e, b) -> calculateSedDirRates e i.sedDirRatesInfo.sedDirAgent (getEeParams b))
+                |> ignore
 
-            i.aminoAcids
-            |> List.map (fun a -> i.reagents.[a], i.simParams.sedDirSimBaseDistribution.isDefined i.sedDirRatesInfo.rnd)
-            |> List.map (fun (e, b) -> e |> List.map (fun a -> (a, b)))
-            |> List.concat
-            |> List.map (fun (e, b) -> calculateSedDirRates e i.sedDirRatesInfo.sedDirAgent (getEeParams b))
-            |> ignore
-
-        cr
+            cr
 
 
     let getAllRatesImpl (d : Dictionary<'R, RateData>) =
@@ -608,14 +628,14 @@ module ReactionRateFunctions =
 
 
     /// Similar to CatRatesSimInfo but for the reactions with energy consumption.
-    type EnCatRatesSimInfo<'A, 'R, 'C, 'S, 'RCS when 'R : equality> =
+    type EnCatRatesSimInfo<'A, 'R, 'C, 'S, 'RCS when 'A : equality and 'R : equality> =
         {
             reaction : 'R
             enCatalyst : 'C
             energySource : 'S
             getReactionData : 'R -> list<'A>
             inverse : 'R -> 'A
-            getMatchingReactionMult : double -> double
+            getMatchingReactionMult : RateMultiplier -> RateMultiplier
             getCatEnantiomer : 'C -> 'C
             getEnergySourceEnantiomer : 'S -> 'S
             enCatReactionCreator : ('R * 'C * 'S) -> 'RCS
@@ -647,19 +667,20 @@ module ReactionRateFunctions =
 
     let calculateSimEnCatRates i s c e =
         let reaction = (s, c, i.energySource) |> i.enCatReactionCreator
-        let related = i.toEnCatRatesInfo s c e |> calculateEnCatRates
+        let info = i.toEnCatRatesInfo s c e
+        let related = info.calculateEnCatRates()
 //        printfn "calculateSimEnCatRates: related = %A" related
         updateRelatedReactions i.dictionaryData i.getCatReactEnantiomer reaction related
 
 
-    let getEnEeParams i cr cre rateMult d =
+    let getEnEeParams i (cr : RateData) (cre : RateData) (rateMult : RateMultiplier) (d : ValueAvailability) : EnCatRatesEeParam =
         match d with
-        | true ->
+        | ValueDefined ->
             {
                 rateMultiplierDistr = i.enSimParams.getRateMultiplierDistr.getDistr None rateMult
                 enEeDistribution = i.enSimParams.getForwardEeDistr.getDistr cr.forwardRate cre.forwardRate
             }
-        | false -> EnCatRatesEeParam.defaultValue
+        | ValueUndefined -> EnCatRatesEeParam.defaultValue
 
 
     let getEnSimNoRates i creator aa r =
@@ -674,7 +695,7 @@ module ReactionRateFunctions =
     ///
     /// Note that it is nearly identical to chooseData above.
     /// We keep them separately as it is likely that this function will be changed.
-    let chooseEnData i aa =
+    let chooseEnData i (aa : list<'A>) : list<'A * ValueAvailability> =
         let a =
             match i.enSimParams.enCatRatesSimGeneration with
             | DistributionBased simBaseDistribution -> aa |> List.map (fun a -> a, simBaseDistribution.isDefined i.rnd)
@@ -686,10 +707,13 @@ module ReactionRateFunctions =
                 let isDefined j x =
                     let b = (i.inverse (i.reaction)) = x
 
-                    match b, d.value.distributionParams.threshold with
-                    | true, _ -> true
-                    | false, Some t -> (double j) < t * (double aa.Length)
-                    | false, None -> true
+                    match b, d.value.distributionParams.thresholdOpt() with
+                    | true, _ -> ValueDefined
+                    | false, Some t ->
+                        match (double j) < t.value * (double aa.Length) with
+                        | true -> ValueDefined
+                        | false -> ValueUndefined
+                    | false, None -> ValueDefined
 
                 aa
                 |> List.map(fun a -> i.rnd.nextDouble(), a)
@@ -698,12 +722,12 @@ module ReactionRateFunctions =
 
         a
 
-    let getEnSimRates i aa getEeParams rateMult =
+    let getEnSimRates i aa (getEeParams : RateMultiplier -> ValueAvailability -> EnCatRatesEeParam) (rateMult : RateMultiplier) =
 //        printfn "getEnSimRates: aa = %A\n" ("[ " + (aa |> List.fold (fun acc r -> acc + (if acc <> "" then "; " else "") + r.ToString()) "") + " ]")
 
         let x =
             chooseEnData i aa
-            |> List.map (fun (e, b) -> e, b, match b with | true -> i.getMatchingReactionMult rateMult | false -> 0.0)
+            |> List.map (fun (e, b) -> e, b, match b with | ValueDefined -> i.getMatchingReactionMult rateMult | ValueUndefined -> RateMultiplier 0.0)
 
 //        x
 //        |> List.filter (fun (_, b, _) -> b)
@@ -739,29 +763,33 @@ module ReactionRateFunctions =
         b
 
 
-    let calculateEnSimRates i =
-        let r = (i.reaction, i.enCatalyst, i.energySource) |> i.enCatReactionCreator
-        let re = (i.reaction, i.getCatEnantiomer i.enCatalyst, i.energySource) |> i.enCatReactionCreator
+    type EnCatRatesSimInfo<'A, 'R, 'C, 'S, 'RCS when 'A : equality and 'R : equality>
+        with
+
+        member i.calculateEnSimRates() : RateData =
+            let r = (i.reaction, i.enCatalyst, i.energySource) |> i.enCatReactionCreator
+            let re = (i.reaction, i.getCatEnantiomer i.enCatalyst, i.energySource) |> i.enCatReactionCreator
 //        let ru = (i.reaction, i.enCatalyst, i.getEnergySourceEnantiomer i.energySource) |> i.enCatReactionCreator
 //        let reu = (i.reaction, i.getCatEnantiomer i.enCatalyst, i.getEnergySourceEnantiomer i.energySource) |> i.enCatReactionCreator
 
-        let br = i.getBaseRates i.reaction // (bf, bb)
-        let cr = r |> i.getBaseCatRates // (f, b)
-        let aa = i.getReactionData i.reaction
+            let br = i.getBaseRates i.reaction // (bf, bb)
+            let cr = r |> i.getBaseCatRates // (f, b)
+            let aa = i.getReactionData i.reaction
 
 //        printfn "calculateEnSimRates: r = %s\n\n" (r.ToString())
 
-        match (cr.forwardRate, cr.backwardRate) with
-        | None, None -> getEnSimNoRates i i.simReactionCreator aa i.reaction
-        | _ ->
-            let cre = re |> i.getBaseCatRates
-            let rateMult = getRateMult br cr cre
+            match (cr.forwardRate, cr.backwardRate) with
+            | None, None -> getEnSimNoRates i i.simReactionCreator aa i.reaction
+            | _ ->
+                let cre = re |> i.getBaseCatRates
+                let rateMult = getRateMult br cr cre
 //            printfn "calculateEnSimRates: br = %s, cr = %s, cre = %s, rateMult = %A\n" (br.ToString()) (cr.ToString()) (cre.ToString()) rateMult
-            let getEnEeParams = getEnEeParams i cr cre
-            getEnSimRates i aa getEnEeParams rateMult
-        |> ignore
+                let getEnEeParams = getEnEeParams i cr cre
+                getEnSimRates i aa getEnEeParams rateMult
+            |> ignore
 
-        cr
+            cr
+
 
     /// 'A - type of "similarity" variable - e.g. amino acid for AC catalytic synthesis reaction or
     ///      a type of peptide bond symmetry for AC ligation reactions.
@@ -770,7 +798,7 @@ module ReactionRateFunctions =
     /// 'C - deactivated catalyst (C)
     /// 'RCA - reaction catalysed by activated catalyst, e.g. A + C* -> B + C
     /// 'RA - activation reaction e.g.: C + Z -> C* + W
-    type AcCatRatesSimInfoProxy<'A, 'R, 'CA, 'C, 'RCA, 'RA when 'R : equality> =
+    type AcCatRatesSimInfoProxy<'A, 'R, 'CA, 'C, 'RCA, 'RA when 'A : equality and 'R : equality> =
         {
             acCatRatesInfoProxy : AcCatRatesInfoProxy<'R, 'CA, 'C, 'RCA, 'RA>
             inverse : 'R -> 'A
@@ -778,7 +806,7 @@ module ReactionRateFunctions =
             simReactionCreator : 'A -> list<'R>
             getCatReactEnantiomer : 'RCA -> 'RCA
             getBaseCatRates : RandomValueGetter -> 'RCA -> RateData
-            getMatchingReactionMult : double -> double
+            getMatchingReactionMult : RateMultiplier -> RateMultiplier
             tryGetBaseCatRates : 'RCA -> RateData
         }
 
@@ -789,7 +817,7 @@ module ReactionRateFunctions =
     /// 'C - deactivated catalyst (C)
     /// 'RCA - reaction catalysed by activated catalyst, e.g. A + C* -> B + C
     /// 'RA - activation reaction e.g.: C + Z -> C* + W
-    type AcCatRatesSimInfo<'A, 'R, 'CA, 'C, 'RCA, 'RA when 'R : equality> =
+    type AcCatRatesSimInfo<'A, 'R, 'CA, 'C, 'RCA, 'RA when 'A : equality and 'R : equality> =
         {
             reaction : 'R
             acCatalyst : 'CA
@@ -812,7 +840,8 @@ module ReactionRateFunctions =
 
     let calculateAcSimCatRates<'A, 'R, 'CA, 'C, 'RCA, 'RA when 'A : equality and 'R : equality> (i : AcCatRatesSimInfo<'A, 'R, 'CA, 'C, 'RCA, 'RA>) s c e =
         let reaction = (s, c) |> i.proxy.acCatRatesInfoProxy.acCatReactionCreator
-        let related = i.toAcCatRatesInfo s c e |> calculateAcCatRates
+        let acCatRatesInfo = i.toAcCatRatesInfo s c e
+        let related = acCatRatesInfo.calculateAcCatRates()
 
         let (info : RelatedAcReactionsUpdateInfo<'RCA, 'CA, 'RA>) =
             {
@@ -826,9 +855,9 @@ module ReactionRateFunctions =
         updateRelatedAcReactions info reaction related
 
 
-    let getAcEeParams i cr cre rateMult d  =
+    let getAcEeParams i (cr : RateData) (cre : RateData) (rateMult : RateMultiplier) (d : ValueAvailability) : AcCatRatesEeParam =
         match d with
-        | true ->
+        | ValueDefined ->
             match i.acEeParams with
             | AcNoneParam _ -> AcCatRatesEeParam.defaultValue
             | AcForwardRateOnlyParam _ ->
@@ -843,7 +872,7 @@ module ReactionRateFunctions =
 //                    acBkwEeDistribution = i.acSimParams.getBackwardEeDistr.getDistr cr.backwardRate cre.backwardRate
 //                }
 //                |> AcBackwardRateOnlyParam
-        | false -> AcCatRatesEeParam.defaultValue
+        | ValueUndefined -> AcCatRatesEeParam.defaultValue
 
 
     let getAcSimNoRates i creator aa r =
@@ -853,7 +882,7 @@ module ReactionRateFunctions =
         |> List.map (fun e -> e, calculateAcSimCatRates i e i.acCatalyst AcCatRatesEeParam.defaultValue)
 
 
-    let chooseAcData i aa =
+    let chooseAcData i (aa : list<'A>) : list<'A * ValueAvailability> =
         let a =
             let rnd = i.proxy.acCatRatesInfoProxy.rnd
 
@@ -867,10 +896,13 @@ module ReactionRateFunctions =
                 let isDefined j x =
                     let b = (i.proxy.inverse (i.reaction)) = x
 
-                    match b, d.value.distributionParams.threshold with
-                    | true, _ -> true
-                    | false, Some t -> (double j) < t * (double aa.Length)
-                    | false, None -> true
+                    match b, d.value.distributionParams.thresholdOpt() with
+                    | true, _ -> ValueDefined
+                    | false, Some t ->
+                        match (double j) < t.value * (double aa.Length) with
+                        | true -> ValueDefined
+                        | false -> ValueUndefined
+                    | false, None -> ValueDefined
 
                 aa
                 |> List.map(fun a -> rnd.nextDouble(), a)
@@ -879,12 +911,12 @@ module ReactionRateFunctions =
 
         a
 
-    let getAcSimRates<'A, 'R, 'CA, 'C, 'RCA, 'RA when 'A : equality and 'R : equality> (i : AcCatRatesSimInfo<'A, 'R, 'CA, 'C, 'RCA, 'RA>) aa getEeParams rateMult =
+    let getAcSimRates<'A, 'R, 'CA, 'C, 'RCA, 'RA when 'A : equality and 'R : equality> (i : AcCatRatesSimInfo<'A, 'R, 'CA, 'C, 'RCA, 'RA>) aa (getEeParams : RateMultiplier -> ValueAvailability -> AcCatRatesEeParam) (rateMult : RateMultiplier) =
 //        printfn "getAcSimRates: aa = %A\n" ("[ " + (aa |> List.fold (fun acc r -> acc + (if acc <> "" then "; " else "") + r.ToString()) "") + " ]")
 
         let x =
             chooseAcData i aa
-            |> List.map (fun (e, b) -> e, b, match b with | true -> i.proxy.getMatchingReactionMult rateMult | false -> 0.0)
+            |> List.map (fun (e, b) -> e, b, match b with | ValueDefined -> i.proxy.getMatchingReactionMult rateMult | ValueUndefined -> RateMultiplier 0.0)
 
 //        x
 //        |> List.filter (fun (_, b, _) -> b)
@@ -920,40 +952,43 @@ module ReactionRateFunctions =
         b
 
 
-    let calculateAcSimRates<'A, 'R, 'CA, 'C, 'RCA, 'RA when 'A : equality and 'R : equality> (i : AcCatRatesSimInfo<'A, 'R, 'CA, 'C, 'RCA, 'RA>) =
+    type AcCatRatesSimInfo<'A, 'R, 'CA, 'C, 'RCA, 'RA when 'A : equality and 'R : equality>
+        with
+
+        member i.calculateAcSimRates() : RateData =
 //        printfn $"calculateAcSimRates: Starting. i = {i}"
-        let r = (i.reaction, i.acCatalyst) |> i.proxy.acCatRatesInfoProxy.acCatReactionCreator
-        let re = (i.reaction, i.proxy.acCatRatesInfoProxy.getCatEnantiomer i.acCatalyst) |> i.proxy.acCatRatesInfoProxy.acCatReactionCreator
-        let br = i.proxy.acCatRatesInfoProxy.getBaseRates i.reaction // (bf, bb)
-        let aa = i.proxy.getReactionData i.reaction
-        let rnd = i.proxy.acCatRatesInfoProxy.rnd
+            let r = (i.reaction, i.acCatalyst) |> i.proxy.acCatRatesInfoProxy.acCatReactionCreator
+            let re = (i.reaction, i.proxy.acCatRatesInfoProxy.getCatEnantiomer i.acCatalyst) |> i.proxy.acCatRatesInfoProxy.acCatReactionCreator
+            let br = i.proxy.acCatRatesInfoProxy.getBaseRates i.reaction // (bf, bb)
+            let aa = i.proxy.getReactionData i.reaction
+            let rnd = i.proxy.acCatRatesInfoProxy.rnd
 
 //        printfn $"calculateAcSimRates: r = {r}, re = {re}"
 //        printfn "calculateAcSimRates: aa ="
 //        aa |> List.map (fun a -> printfn $"    {a}") |> ignore
 
-        let cr =
-            match i.dictionaryData.hasReactionKey r with
-            | false ->
+            let cr =
+                match i.dictionaryData.hasReactionKey r with
+                | false ->
 //                printfn "calculateAcSimRates: Calling i.proxy.getBaseCatRates rnd r ..."
-                i.proxy.getBaseCatRates rnd r
-            | true ->
+                    i.proxy.getBaseCatRates rnd r
+                | true ->
 //                printfn "calculateAcSimRates: reaction has a key (catalyst) in the dictionary. Do not create new reactions."
-                i.proxy.tryGetBaseCatRates r
+                    i.proxy.tryGetBaseCatRates r
 
 //        printfn "calculateAcSimRates: cr = %A" cr
 
-        match (cr.forwardRate, cr.backwardRate) with
-        | None, None ->
+            match (cr.forwardRate, cr.backwardRate) with
+            | None, None ->
 //            printfn "calculateAcSimRates: Calling getAcSimNoRates ..."
-            getAcSimNoRates i i.proxy.simReactionCreator aa i.reaction
-        | _ ->
+                getAcSimNoRates i i.proxy.simReactionCreator aa i.reaction
+            | _ ->
 //            printfn "calculateAcSimRates: Getting cre ..."
-            let cre = i.proxy.getBaseCatRates rnd re
-            let rateMult = getRateMult br cr cre
+                let cre = i.proxy.getBaseCatRates rnd re
+                let rateMult = getRateMult br cr cre
 //            printfn $"calculateAcSimRates: br = {br}, cr = {cr}, cre = {cre}, rateMult = %A{rateMult}\n"
-            let getAcEeParams = getAcEeParams i cr cre
-            getAcSimRates i aa getAcEeParams rateMult
-        |> ignore
+                let getAcEeParams = getAcEeParams i cr cre
+                getAcSimRates i aa getAcEeParams rateMult
+            |> ignore
 
-        cr
+            cr

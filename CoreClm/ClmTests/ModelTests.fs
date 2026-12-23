@@ -14,6 +14,7 @@ open FluentAssertions
 open DbData.DatabaseTypesDbo
 open DbData.DatabaseTypesClm
 open DbData.Configuration
+open Clm.Substances
 open Clm.Model.ModelData
 open Clm.CalculationData
 //open GenericOdeSolver.Primitives
@@ -30,18 +31,18 @@ type ModelTests(output : ITestOutputHelper) =
     let writeLine s = output.WriteLine s
 
 
-    let ModelDataShouldMatchGeneratedCodeImpl (mdUpdate : ModelData -> double[] -> double[]) =
+    let ModelDataShouldMatchGeneratedCodeImpl (mdUpdate : ModelData -> SubstanceAmounts -> SubstanceDerivatives) =
         let eps = 0.000_001
         let cgModelDataParamsWithExtraData = modelDataParamsWithExtraData
-        let cgGetTotalSubst = getTotalSubst
-        let cgGetTotals = getTotals
-        let cgUpdate = update
+        let cgGetTotalSubst (amounts : SubstanceAmounts) = getTotalSubst amounts.value |> SubstanceAmount
+        let cgGetTotals (amounts : SubstanceAmounts) = getTotals amounts.value |> Array.map (fun (l, r) -> { leftTotal = SubstanceAmount l; rightTotal = SubstanceAmount r })
+        let cgUpdate (amounts : SubstanceAmounts) = update amounts.value |> SubstanceDerivatives
 
         let modelDataId = cgModelDataParamsWithExtraData.regularParams.modelDataParams.modelInfo.modelDataId
         let mdo = loadModelData getContGenConnectionString modelDataId
 
         let rnd = Random()
-        let x = [| for _ in 1..cgModelDataParamsWithExtraData.regularParams.allSubstData.allSubst.Length -> rnd.NextDouble() |]
+        let x = [| for _ in 1..cgModelDataParamsWithExtraData.regularParams.allSubstData.allSubst.Length -> rnd.NextDouble() |] |> SubstanceAmounts
 
         let md =
             match mdo with
@@ -58,19 +59,22 @@ type ModelTests(output : ITestOutputHelper) =
 
                 let cgTotalSubst = cgGetTotalSubst x
                 let mdTotalSubst = mdGetTotalSubst x
-                writeLine $"diff (must be close to 0.0) = %A{cgTotalSubst - mdTotalSubst}"
+                writeLine $"diff (must be close to 0.0) = %A{cgTotalSubst.value - mdTotalSubst.value}"
 
                 let cgGetTotals = cgGetTotals x
                 let mdGetTotals = mdGetTotals x
                 let diffTotals =
                     Array.zip cgGetTotals mdGetTotals
-                    |> Array.map(fun ((a1, b1), (a2, b2)) -> (a1 - a2) * (a1 - a2) + (b1 - b2) * (b1 - b2))
+                    |> Array.map(fun (generated, stored) ->
+                        let dLeft = generated.leftTotal.value - stored.leftTotal.value
+                        let dRight = generated.rightTotal.value - stored.rightTotal.value
+                        dLeft * dLeft + dRight * dRight)
                     |> Array.sum
 
                 writeLine $"diffTotals (must be close to 0.0) = %A{diffTotals}"
 
-                let cgUpdate = cgUpdate x |> Array.toList
-                let mdUpdate = mdUpdate md x |> Array.toList
+                let cgUpdate = (cgUpdate x).value |> Array.toList
+                let mdUpdate = (mdUpdate md x).value |> Array.toList
 
                 let diffUpdate =
                     List.zip cgUpdate mdUpdate

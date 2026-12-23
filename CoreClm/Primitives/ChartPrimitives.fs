@@ -8,21 +8,33 @@ open Softellect.Sys.Primitives
 
 module ChartPrimitives =
 
+    type ChartHeading =
+        | ChartHeading of string
+
+        member this.value = let (ChartHeading v) = this in v
+
+
+    type ChartText =
+        | ChartText of string
+
+        member this.value = let (ChartText v) = this in v
+
+
     type ChartDescription =
         {
-            Heading : string
-            Text : string
+            Heading : ChartHeading
+            Text : ChartText
         }
 
 
-    let toDescription h t =
+    let toDescription (h : ChartHeading) (t : ChartText) : ChartDescription =
         {
             Heading = h
             Text = t
         }
 
 
-    let toEmbeddedHtmlWithDescription (description : ChartDescription) (gChart : GenericChart) =
+    let toEmbeddedHtmlWithDescription (description : ChartDescription) (gChart : GenericChart) : FileTextContent =
         // let chartMarkup =
         //     toChartHTML gChart
         //
@@ -36,7 +48,7 @@ module ChartPrimitives =
         let displayOpts =
             DisplayOptions.init(
                 AdditionalHeadTags = [
-                    script [_src description.Heading] []
+                    script [_src description.Heading.value] []
                 ],
                 //Description = [
                 //    h1 [] [str description.Heading]
@@ -51,12 +63,12 @@ module ChartPrimitives =
             |> Chart.withDisplayOptions(displayOpts)
             |> GenericChart.toEmbeddedHTML
 
-        result
+        FileTextContent result
 
 
     let getChart fileName d ch =
         {
-            textContent = toEmbeddedHtmlWithDescription d ch |> FileTextContent
+            textContent = toEmbeddedHtmlWithDescription d ch
             fileName = fileName
         }
         //|> HtmlChart

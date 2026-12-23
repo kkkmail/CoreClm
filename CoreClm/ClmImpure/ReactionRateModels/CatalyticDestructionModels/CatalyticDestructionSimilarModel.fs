@@ -40,7 +40,7 @@ module CatalyticDestructionSimilarModel =
                 rateGenerationType = t
                 rnd = rnd
             }
-            |> calculateSimRates
+            |> (fun i -> i.calculateSimRates())
 
         member _.getRates t rnd r = calculateSimRatesImpl rnd t r
         member _.inputParams = p

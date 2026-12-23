@@ -6,7 +6,7 @@ What belongs to the repository as a whole.
   is the build for a change to the build infrastructure (`Directory.Build.props`, `Directory.Build.targets`,
   `global.json`, `nuget.config`, `PreBuild/`, the version mirror `CoreClm/ClmBuildInfo.ps1`) and for a change to a head
   no narrower build compiles (`ContGen*`, `ClmDefaults`, `SolverRunner`, `ServiceProxy`, `NoSql`, `Gillespie`, the
-  samples). It compiles `DbData`, so it needs the `clm705_01` database (see `.gates/.gates-md`).
+  samples). It needs no database.
 
 The version checks need no gate of their own: the root `Directory.Build.targets` runs them as an `InitialTarget` of
 every project (`CLMVERSION`, `CLMSTLRING`) and refuses to compile while a bump is pending (`BUMPPENDING`), so every

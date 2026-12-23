@@ -75,8 +75,8 @@ type PrimitivesTests (output : ITestOutputHelper) =
         diff.Should().BeLessThan(errTolerance, nullString) |> ignore
 
         let x2 = domain.integrateValues p.xy_x1y1
-        let total1 = domain.integrateValues x1 |> (normalize data)
-        let total2 = domain.integrateValues x2 |> (normalize data)
+        let total1 = (domain.integrateValues x1).value |> (normalize data)
+        let total2 = (domain.integrateValues x2).value |> (normalize data)
         total1.Should().BeApproximately(total2, errTolerance, nullString) |> ignore
 
 
@@ -94,7 +94,7 @@ type PrimitivesTests (output : ITestOutputHelper) =
             else 0.0
 
         let v = domain.eeDomain.points.value |> Array.mapi (fun i _ -> domain.infDomain.points.value |> Array.mapi (fun j _ -> g i j)) |> Matrix
-        let norm = domain.integrateValues v
+        let norm = (domain.integrateValues v).value
         (1.0 / norm) * v
 
     let data =
@@ -223,8 +223,8 @@ type PrimitivesTests (output : ITestOutputHelper) =
 
         let u = (getDeltaU data).toLinearMatrix()
         let domain = domain2D data
-        let norm = domain.integrateValues u
-        let norm2 = domain.norm u
+        let norm = (domain.integrateValues u).value
+        let norm2 = (domain.norm u).value
 
         use _ = new AssertionScope()
         norm. Should().BeApproximately(1.0, errTolerance, nullString) |> ignore
@@ -237,7 +237,9 @@ type PrimitivesTests (output : ITestOutputHelper) =
 
         let u = (getDeltaU data).toLinearMatrix()
         let domain = domain2D data
-        let mx, my = domain.mean u
+        let mean = domain.mean u
+        let mx = mean.x0.value
+        let my = mean.x1.value
         writeLine $"mx = {mx}, my = {my}."
 
         use _ = new AssertionScope()
@@ -253,7 +255,9 @@ type PrimitivesTests (output : ITestOutputHelper) =
 
         let u = (getDeltaU data).toLinearMatrix()
         let domain = domain2D data
-        let sx, sy = domain.stdDev u
+        let stdDev = domain.stdDev u
+        let sx = stdDev.x0.value
+        let sy = stdDev.x1.value
 
         use _ = new AssertionScope()
         sx.Should().BeApproximately(0.0, errTolerance, nullString) |> ignore
@@ -277,8 +281,8 @@ type PrimitivesTests (output : ITestOutputHelper) =
             |> Array.concat
             |> SparseArray2D<double>.SparseArray2D
 
-        let mv = domain.integrateValues m
-        let ms = domain.integrateValues s
+        let mv = (domain.integrateValues m).value
+        let ms = (domain.integrateValues s).value
         writeLine $"mv = {mv}, ms = {ms}."
         mv.Should().BeApproximately(ms, 0.00001, nullString) |> ignore
 
@@ -310,6 +314,16 @@ type PrimitivesTests (output : ITestOutputHelper) =
 
         let output = toWolframNotation x
         output.Should().Be(s, nullString) |> ignore
+
+
+    /// Math/odePackChartSupport.m names the exported charts after the text that follows `name = "`.
+    [<Fact>]
+    member _.parameterDump_ShouldShowPlainModelName () : unit =
+        let p = FredholmSolver.EeInfDiffModel.EeInfDiffModelParams.defaultValue.named (ModelName "golden")
+        let dump = p |> toOutputString |> ParameterDump
+
+        let output = (dump.withPlainName p.eeInfModelParams.name).value
+        output.Should().Contain("      name = \"golden\"", nullString) |> ignore
 
 
     [<Fact>]

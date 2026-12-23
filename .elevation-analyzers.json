@@ -1,0 +1,26 @@
+// What the Softellect elevation analyzers (ELEV001-ELEV027) apply to in this repository.
+// How it works: C:/GitHub/Softellect/Analyzers/README.md. Edit the code to clear a finding, not this file.
+{
+    // Every assembly of this repository but one, so a new project is covered the day it is added.
+    // Model holds the source ClmGenerator writes. Operator, 2026-12-22 (STL specs/0256/.manual/009 R5): "DO NOT touch the
+    // generated model. It MUST BE excluded from ELEV." The list below leaves it out too: ELEV021-ELEV025 and ELEV027 judge
+    // an assembly that either list names.
+    "inScopePatterns": [ "^(?!Model$)" ],
+
+    // Whose names are unique among themselves (ELEV014, 015, 016, 019): this repository's assemblies and STL's.
+    "ownAssemblyPatterns": [
+        "^Softellect\\.",
+        "^(Primitives|Clm|ClmSys|ClmDefaults|ClmGenerator|ClmImpure|ClmTests|Analytics|Clm\\.Db|DbData|NoSql)$",
+        "^(ContGen|ContGenAdm|ContGenService|ContGenServiceInfo|ServiceProxy|SolverRunner|DnaEvolution)$",
+        "^(FredholmSolver|FredholmRunner|FredholmSolverTests|PoissonSolverRunner2?)$",
+        "^(Gillespie|GillespieExample|GillespieTauLeapingExample)$"
+    ],
+
+    // Projects the wire rules (ELEV021-ELEV024) do not judge, each with the ruling that allows it.
+    "wireGuardTooling": [
+        {
+            "assemblyPattern": "^ContGenServiceInfo$",
+            "ruling": "operator, 2026-12-22 (STL specs/0256/.manual/009 R2): the ContGen admin service contract is a local operator tool"
+        }
+    ]
+}

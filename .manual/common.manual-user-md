@@ -30,8 +30,8 @@ Standalone MSBuild, Release, x64, from the repository root, with `-restore` (CLM
 "C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe" CoreClm/CoreClm.slnx -restore -p:Configuration=Release -p:Platform=x64 -nologo -v:m
 ```
 
-- `DbData` opens `clm705_01` on the local SQL Server at compile time (SQLProvider type providers). A login failure in
-  `DbData/dbo/DatabaseTypesDbo.fs` is a host gap: report it; never change the connection string to get past it.
+- No build needs a database, and none may start to: no type provider. A new query or write is a method of `ClmStore` in
+  `CoreClm/Clm.Db`, called from `DbData`. `clm705_01` is needed only at run time (section 3).
 - **Release only.** There is no Debug configuration; any other configuration fails with `RELEASEONLY` (`AGENTS.md`,
   Build). Never add a Debug `PropertyGroup`, a `<Configurations>` list or a Debug solution configuration.
 - `CLMVERSION`, `CLMSTLRING`, `BUMPPENDING` are the version checks (`AGENTS.md`, Versions). Never edit

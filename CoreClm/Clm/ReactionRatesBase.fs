@@ -4,6 +4,8 @@ open FSharp.Collections
 open Clm.Distributions
 open Clm.ReactionTypes
 open ClmSys.ModelData
+open ClmSys.ModelPrimitives
+open ClmSys.DistributionData
 
 module ReactionRatesBase =
 
@@ -15,10 +17,10 @@ module ReactionRatesBase =
 
     type RateMult =
         {
-            kf : double
-            kfe : double
-            kb : double
-            kbe : double
+            kf : RateMultiplier
+            kfe : RateMultiplier
+            kb : RateMultiplier
+            kbe : RateMultiplier
         }
 
 
@@ -56,7 +58,7 @@ module ReactionRatesBase =
             }
 
 
-    let bind f xOpt =
+    let bindRateData f xOpt : RateData =
         match xOpt with
         | Some x -> f x
         | _ -> { forwardRate = None; backwardRate = None }
@@ -110,10 +112,14 @@ module ReactionRatesBase =
         }
 
 
-    let getRatesWithSimilar (fo, rf) (bo, rb) s =
-        let g so ro =
+    let getRatesWithSimilar
+        (fo : RateScale option, rf : DistributionValue option)
+        (bo : RateScale option, rb : DistributionValue option)
+        (s : list<ReactionRateData<'RC>>)
+        : RelatedReactions<'RC> =
+        let g (so : RateScale option) (ro : DistributionValue option) =
             match so, ro with
-            | Some s, Some r -> s * r |> ReactionRate |> Some
+            | Some s, Some r -> s.value * r.value |> ReactionRate |> Some
             | _ -> None
 
         {
@@ -122,8 +128,11 @@ module ReactionRatesBase =
         }
 
 
-    let getRates (fo, rf) (bo, rb) = getRatesWithSimilar (fo, rf) (bo, rb) []
-    let getForwardRates (fo, rf) = getRates (fo, rf) (None, None)
+    let getRates (fo : RateScale option, rf : DistributionValue option) (bo : RateScale option, rb : DistributionValue option) : RelatedReactions<'RC> =
+        getRatesWithSimilar (fo, rf) (bo, rb) []
+
+
+    let getForwardRates (fo : RateScale option, rf : DistributionValue option) : RelatedReactions<'RC> = getRates (fo, rf) (None, None)
 
 
     type CatRatesEeParam =
@@ -151,41 +160,40 @@ module ReactionRatesBase =
             rnd : RandomValueGetter
         }
 
+        /// Thermodynamic considerations require that the equilibrium does not change in the presence of catalyst.
+        member i.calculateCatRates() : RelatedReactions<'RC> =
+            let re = (i.reaction, i.getCatEnantiomer i.catalyst) |> i.catReactionCreator
 
-    /// Thermodynamic considerations require that the equilibrium does not change in the presence of catalyst.
-    let calculateCatRates<'R, 'C, 'RC> (i : CatRatesInfo<'R, 'C, 'RC>) =
-        let re = (i.reaction, i.getCatEnantiomer i.catalyst) |> i.catReactionCreator
+            let rf, rb, rfe, rbe =
+                let k =
+                    match i.rateGenerationType with
+                    | RandomChoice -> i.eeParams.rateMultiplierDistr.nextDouble i.rnd
 
-        let rf, rb, rfe, rbe =
-            let k =
-                match i.rateGenerationType with
-                | RandomChoice -> i.eeParams.rateMultiplierDistr.nextDouble i.rnd
+                match k, i.eeParams.eeDistribution with
+                | Some (RateMultiplier k0), Some df ->
+                    let s0 = i.getBaseRates i.reaction
+                    let (EnantiomericExcess fEe) = df.nextDouble i.rnd
 
-            match k, i.eeParams.eeDistribution with
-            | Some k0, Some df ->
-                let s0 = i.getBaseRates i.reaction
-                let fEe = df.nextDouble i.rnd
+                    let kf = k0 * (1.0 + fEe)
+                    let kfe = k0 * (1.0 - fEe)
 
-                let kf = k0 * (1.0 + fEe)
-                let kfe = k0 * (1.0 - fEe)
+                    let (rf, rfe) =
+                        match s0.forwardRate with
+                        | Some (ReactionRate sf) -> (kf * sf |> ReactionRate |> Some, kfe * sf |> ReactionRate |> Some)
+                        | None -> (None, None)
 
-                let (rf, rfe) =
-                    match s0.forwardRate with
-                    | Some (ReactionRate sf) -> (kf * sf |> ReactionRate |> Some, kfe * sf |> ReactionRate |> Some)
-                    | None -> (None, None)
+                    let (rb, rbe) =
+                        match s0.backwardRate with
+                        | Some (ReactionRate sb) -> (kf * sb |> ReactionRate |> Some, kfe * sb |> ReactionRate |> Some)
+                        | None -> (None, None)
 
-                let (rb, rbe) =
-                    match s0.backwardRate with
-                    | Some (ReactionRate sb) -> (kf * sb |> ReactionRate |> Some, kfe * sb |> ReactionRate |> Some)
-                    | None -> (None, None)
+                    (rf, rb, rfe, rbe)
+                | _ -> (None, None, None, None)
 
-                (rf, rb, rfe, rbe)
-            | _ -> (None, None, None, None)
-
-        {
-            primary = { forwardRate = rf; backwardRate = rb }
-            similar = [ { reaction = re; rateData = { forwardRate = rfe; backwardRate = rbe } } ]
-        }
+            {
+                primary = { forwardRate = rf; backwardRate = rb }
+                similar = [ { reaction = re; rateData = { forwardRate = rfe; backwardRate = rbe } } ]
+            }
 
 
     type CatRatesSimGeneration =
@@ -228,94 +236,94 @@ module ReactionRatesBase =
             rnd : RandomValueGetter
         }
 
-    /// TODO kk:20201129 - The logic of getting random values of f, fe, fu, and feu seems wrong.
-    /// The reaction goes as follows [REF]:
-    ///     1. The "energy source" molecule is consumed and it activates the "catalyst".
-    ///     2. That means that the activation part of kf: (R, C, U) -> (C, U) must be the same as of
-    ///        kfeu: (R, E(C), E(U)) -> (E(C), E(U)) == E (C, U) and similarly for kfe vs kfu.
-    ///     3. Once the activation happens (and provided that the chiral remains of the energy source molecule is
-    ///        not attached to the catalyst anymore), then the chiral part of the energy source is no longer available.
-    ///     4. Which means that the activated catalyst now can "utilize" its enantioselectivity.
-    ///     5. Current code DOES NOT follow this symmetry.
-    ///
-    /// These reactions explicitly consume energy by utilizing "energy source" molecule, which is destroyed.
-    /// Subsequently, thermodynamic equilibrium IS changed as a result of such reaction and we assume that
-    /// the catalyst then catalyzes only forward reaction.
-    /// The following is meaning of coefficients:
-    ///     kf -  is forward  multiplier for a catalyst C
-    ///     kfe - is forward  multiplier for a catalyst E(C) - enantiomer of C
-    ///     kb -  is backward multiplier for a catalyst C
-    ///     kbe - is backward multiplier for a catalyst E(C)
-    ///     etc.
-    ///
-    /// All 8 combinations are as follows:
-    /// kf, kb: T = (R, C, U), E(T) = (E(R), E(C), E(U))
-    /// kfe, kbe: T = (R, E(C), U), E(T) = (E(R), C, E(U))
-    /// kfu, kbu: T = (R, C, E(U)), E(T) = (E(R), E(C), EU)
-    /// kfeu, kbeu: T = (R, E(C), E(U)), E(T) = (E(R), C, U)
-    let calculateEnCatRates<'R, 'C, 'S, 'RCS> (i : EnCatRatesInfo<'R, 'C, 'S, 'RCS>) : RelatedReactions<'RCS> =
-        let re = (i.reaction, i.getCatEnantiomer i.enCatalyst, i.energySource) |> i.enCatReactionCreator
-        let ru = (i.reaction, i.enCatalyst, i.getEnergySourceEnantiomer i.energySource) |> i.enCatReactionCreator
-        let reu = (i.reaction, i.getCatEnantiomer i.enCatalyst, i.getEnergySourceEnantiomer i.energySource) |> i.enCatReactionCreator
+        /// TODO kk:20201129 - The logic of getting random values of f, fe, fu, and feu seems wrong.
+        /// The reaction goes as follows [REF]:
+        ///     1. The "energy source" molecule is consumed and it activates the "catalyst".
+        ///     2. That means that the activation part of kf: (R, C, U) -> (C, U) must be the same as of
+        ///        kfeu: (R, E(C), E(U)) -> (E(C), E(U)) == E (C, U) and similarly for kfe vs kfu.
+        ///     3. Once the activation happens (and provided that the chiral remains of the energy source molecule is
+        ///        not attached to the catalyst anymore), then the chiral part of the energy source is no longer available.
+        ///     4. Which means that the activated catalyst now can "utilize" its enantioselectivity.
+        ///     5. Current code DOES NOT follow this symmetry.
+        ///
+        /// These reactions explicitly consume energy by utilizing "energy source" molecule, which is destroyed.
+        /// Subsequently, thermodynamic equilibrium IS changed as a result of such reaction and we assume that
+        /// the catalyst then catalyzes only forward reaction.
+        /// The following is meaning of coefficients:
+        ///     kf -  is forward  multiplier for a catalyst C
+        ///     kfe - is forward  multiplier for a catalyst E(C) - enantiomer of C
+        ///     kb -  is backward multiplier for a catalyst C
+        ///     kbe - is backward multiplier for a catalyst E(C)
+        ///     etc.
+        ///
+        /// All 8 combinations are as follows:
+        /// kf, kb: T = (R, C, U), E(T) = (E(R), E(C), E(U))
+        /// kfe, kbe: T = (R, E(C), U), E(T) = (E(R), C, E(U))
+        /// kfu, kbu: T = (R, C, E(U)), E(T) = (E(R), E(C), EU)
+        /// kfeu, kbeu: T = (R, E(C), E(U)), E(T) = (E(R), C, U)
+        member i.calculateEnCatRates() : RelatedReactions<'RCS> =
+            let re = (i.reaction, i.getCatEnantiomer i.enCatalyst, i.energySource) |> i.enCatReactionCreator
+            let ru = (i.reaction, i.enCatalyst, i.getEnergySourceEnantiomer i.energySource) |> i.enCatReactionCreator
+            let reu = (i.reaction, i.getCatEnantiomer i.enCatalyst, i.getEnergySourceEnantiomer i.energySource) |> i.enCatReactionCreator
 
-        let (rf, rb, rfe, rbe), (rfu, rbu, rfeu, rbeu) =
-            let k =
-                match i.rateGenerationType with
-                | RandomChoice -> i.eeParams.rateMultiplierDistr.nextDouble i.rnd
+            let (rf, rb, rfe, rbe), (rfu, rbu, rfeu, rbeu) =
+                let k =
+                    match i.rateGenerationType with
+                    | RandomChoice -> i.eeParams.rateMultiplierDistr.nextDouble i.rnd
 
-            match k, i.eeParams.enEeDistribution with
-            | Some k0, Some df ->
-                let s0 = i.getBaseRates i.reaction
+                match k, i.eeParams.enEeDistribution with
+                | Some (RateMultiplier k0), Some df ->
+                    let s0 = i.getBaseRates i.reaction
 
-                // Forward ee.
-                let f = df.nextDouble i.rnd
-                let fe = df.nextDouble i.rnd
-                let fu = df.nextDouble i.rnd
-                let feu = df.nextDouble i.rnd
+                    // Forward ee.
+                    let (EnantiomericExcess f) = df.nextDouble i.rnd
+                    let (EnantiomericExcess fe) = df.nextDouble i.rnd
+                    let (EnantiomericExcess fu) = df.nextDouble i.rnd
+                    let (EnantiomericExcess feu) = df.nextDouble i.rnd
 
-                let kf = k0 * (1.0 + f)
-                let kfe = k0 * (1.0 + fe)
-                let kfu = k0 * (1.0 + fu)
-                let kfeu = k0 * (1.0 + feu)
+                    let kf = k0 * (1.0 + f)
+                    let kfe = k0 * (1.0 + fe)
+                    let kfu = k0 * (1.0 + fu)
+                    let kfeu = k0 * (1.0 + feu)
 
-                // Backward rates are unaffected. if that changes then plug in the logic here.
-                let kb = 1.0
-                let kbe = 1.0
-                let kbu = 1.0
-                let kbeu = 1.0
+                    // Backward rates are unaffected. if that changes then plug in the logic here.
+                    let kb = 1.0
+                    let kbe = 1.0
+                    let kbu = 1.0
+                    let kbeu = 1.0
 
-                let (rf, rfe) =
-                    match s0.forwardRate with
-                    | Some (ReactionRate sf) -> (kf * sf |> ReactionRate |> Some, kfe * sf |> ReactionRate |> Some)
-                    | None -> (None, None)
+                    let (rf, rfe) =
+                        match s0.forwardRate with
+                        | Some (ReactionRate sf) -> (kf * sf |> ReactionRate |> Some, kfe * sf |> ReactionRate |> Some)
+                        | None -> (None, None)
 
-                let (rb, rbe) =
-                    match s0.backwardRate with
-                    | Some (ReactionRate sb) -> (kb * sb |> ReactionRate |> Some, kbe * sb |> ReactionRate |> Some)
-                    | None -> (None, None)
+                    let (rb, rbe) =
+                        match s0.backwardRate with
+                        | Some (ReactionRate sb) -> (kb * sb |> ReactionRate |> Some, kbe * sb |> ReactionRate |> Some)
+                        | None -> (None, None)
 
-                let (rfu, rfeu) =
-                    match s0.forwardRate with
-                    | Some (ReactionRate sf) -> (kfu * sf |> ReactionRate |> Some, kfeu * sf |> ReactionRate |> Some)
-                    | None -> (None, None)
+                    let (rfu, rfeu) =
+                        match s0.forwardRate with
+                        | Some (ReactionRate sf) -> (kfu * sf |> ReactionRate |> Some, kfeu * sf |> ReactionRate |> Some)
+                        | None -> (None, None)
 
-                let (rbu, rbeu) =
-                    match s0.backwardRate with
-                    | Some (ReactionRate sb) -> (kbu * sb |> ReactionRate |> Some, kbeu * sb |> ReactionRate |> Some)
-                    | None -> (None, None)
+                    let (rbu, rbeu) =
+                        match s0.backwardRate with
+                        | Some (ReactionRate sb) -> (kbu * sb |> ReactionRate |> Some, kbeu * sb |> ReactionRate |> Some)
+                        | None -> (None, None)
 
-                (rf, rb, rfe, rbe), (rfu, rbu, rfeu, rbeu)
-            | _ -> (None, None, None, None), (None, None, None, None)
+                    (rf, rb, rfe, rbe), (rfu, rbu, rfeu, rbeu)
+                | _ -> (None, None, None, None), (None, None, None, None)
 
-        {
-            primary = { forwardRate = rf; backwardRate = rb }
-            similar =
-                [
-                    { reaction = re; rateData = { forwardRate = rfe; backwardRate = rbe } }
-                    { reaction = ru; rateData = { forwardRate = rfu; backwardRate = rbu } }
-                    { reaction = reu; rateData = { forwardRate = rfeu; backwardRate = rbeu } }
-                ]
-        }
+            {
+                primary = { forwardRate = rf; backwardRate = rb }
+                similar =
+                    [
+                        { reaction = re; rateData = { forwardRate = rfe; backwardRate = rbe } }
+                        { reaction = ru; rateData = { forwardRate = rfu; backwardRate = rbu } }
+                        { reaction = reu; rateData = { forwardRate = rfeu; backwardRate = rbeu } }
+                    ]
+            }
 
 
     type EnCatRatesSimilarityParam =
@@ -361,13 +369,13 @@ module ReactionRatesBase =
             match gt with
             | RandomChoice ->
                 match p.rateMultiplierDistr.nextDouble rnd, p.acFwdEeDistribution with
-                | Some k0, Some d ->
-                    let ee = d.nextDouble rnd
+                | Some (RateMultiplier k0), Some d ->
+                    let (EnantiomericExcess ee) = d.nextDouble rnd
                     {
-                        kf = k0 * (1.0 + ee)
-                        kfe = k0 * (1.0 - ee)
-                        kb = 1.0
-                        kbe = 1.0
+                        kf = k0 * (1.0 + ee) |> RateMultiplier
+                        kfe = k0 * (1.0 - ee) |> RateMultiplier
+                        kb = RateMultiplier 1.0
+                        kbe = RateMultiplier 1.0
                     }
                     |> Some
                 | _ -> None
@@ -513,48 +521,47 @@ module ReactionRatesBase =
             proxy : AcCatRatesInfoProxy<'R, 'CA, 'C, 'RCA, 'RA>
         }
 
-
-    /// Thermodynamic constraints are not applicable here because the reaction looks like:
-    /// A + C* -> B + C
-    /// and so the activated catalyst is not conserved, but rather is transformed into non-activated one.
-    let calculateAcCatRates<'R, 'CA, 'C, 'RCA, 'RA> (i : AcCatRatesInfo<'R, 'CA, 'C, 'RCA, 'RA>) : RelatedAcReactions<'RCA, 'RA> =
-        let re = (i.reaction, i.proxy.getCatEnantiomer i.acCatalyst) |> i.proxy.acCatReactionCreator
+        /// Thermodynamic constraints are not applicable here because the reaction looks like:
+        /// A + C* -> B + C
+        /// and so the activated catalyst is not conserved, but rather is transformed into non-activated one.
+        member i.calculateAcCatRates() : RelatedAcReactions<'RCA, 'RA> =
+            let re = (i.reaction, i.proxy.getCatEnantiomer i.acCatalyst) |> i.proxy.acCatReactionCreator
 //        printfn $"calculateAcCatRates: Starting, re = {re}"
 
-        let rf, rb, rfe, rbe, ra =
-            match  i.acEeParams.rateMult i.proxy.rateGenerationType i.proxy.rnd with
-            | Some r ->
-                let s0 = i.proxy.getBaseRates i.reaction
+            let rf, rb, rfe, rbe, ra =
+                match  i.acEeParams.rateMult i.proxy.rateGenerationType i.proxy.rnd with
+                | Some r ->
+                    let s0 = i.proxy.getBaseRates i.reaction
 
-                let (rf, rfe) =
-                    match s0.forwardRate with
-                    | Some (ReactionRate sf) -> (r.kf * sf |> ReactionRate |> Some, r.kfe * sf |> ReactionRate |> Some)
-                    | None -> (None, None)
+                    let (rf, rfe) =
+                        match s0.forwardRate with
+                        | Some (ReactionRate sf) -> (r.kf.value * sf |> ReactionRate |> Some, r.kfe.value * sf |> ReactionRate |> Some)
+                        | None -> (None, None)
 
-                let (rb, rbe) =
-                    match s0.backwardRate with
-                    | Some (ReactionRate sb) -> (r.kb * sb |> ReactionRate |> Some, r.kbe * sb |> ReactionRate |> Some)
-                    | None -> (None, None)
+                    let (rb, rbe) =
+                        match s0.backwardRate with
+                        | Some (ReactionRate sb) -> (r.kb.value * sb |> ReactionRate |> Some, r.kbe.value * sb |> ReactionRate |> Some)
+                        | None -> (None, None)
 
-                let g() =
-                    let c = i.proxy.getNonActivated i.acCatalyst
-                    let ra = i.proxy.createActivationData c
+                    let g() =
+                        let c = i.proxy.getNonActivated i.acCatalyst
+                        let ra = i.proxy.createActivationData c
 //                    printfn $"calculateAcCatRates: g: c = {c}, ra = {ra}"
-                    [ ra ]
+                        [ ra ]
 
 //                printfn $"calculateAcCatRates: rf = {rf}, rb = {rb}, rfe = {rfe}, rbe = {rbe}"
 
-                let a =
-                    match rf, rfe, rb, rbe with
-                    | Some _, Some _, _, _ -> g()
-                    | _, _, Some _, Some _ -> g()
-                    | _ -> []
+                    let a =
+                        match rf, rfe, rb, rbe with
+                        | Some _, Some _, _, _ -> g()
+                        | _, _, Some _, Some _ -> g()
+                        | _ -> []
 
-                (rf, rb, rfe, rbe, a)
-            | _ -> (None, None, None, None, [])
+                    (rf, rb, rfe, rbe, a)
+                | _ -> (None, None, None, None, [])
 
-        {
-            acPrimary = { forwardRate = rf; backwardRate = rb }
-            acSimilar = [ { reaction = re; rateData = { forwardRate = rfe; backwardRate = rbe } } ]
-            activationData = ra
-        }
+            {
+                acPrimary = { forwardRate = rf; backwardRate = rb }
+                acSimilar = [ { reaction = re; rateData = { forwardRate = rfe; backwardRate = rbe } } ]
+                activationData = ra
+            }

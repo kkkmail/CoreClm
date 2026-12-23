@@ -1,5 +1,7 @@
 ﻿namespace FredholmSolver
 
+open Clm.ChartData
+open Clm.Substances
 open FredholmSolver.Kernel
 open FredholmSolver.Common
 open Softellect.DistributedProcessing.Primitives.Common
@@ -9,21 +11,23 @@ open Softellect.Math.Evolution
 module EeInfDiffModel =
 
     type SubstanceType =
-        | Food
-        | Waste
-        | Protocell
+        | FoodSubstance
+        | WasteSubstance
+        | ProtocellSubstance
 
 
-    type FoodData =
-        | FoodData of double
+    /// The food of the differential model: a real number, where Softellect.Math.Models.FoodData counts molecules.
+    type DiffFoodData =
+        | DiffFoodData of double
 
-        member r.value = let (FoodData v) = r in v
+        member r.value = let (DiffFoodData v) = r in v
 
 
-    type WasteData =
-        | WasteData of double
+    /// The waste of the differential model: a real number, where Softellect.Math.Models.WasteData counts molecules.
+    type DiffWasteData =
+        | DiffWasteData of double
 
-        member r.value = let (WasteData v) = r in v
+        member r.value = let (DiffWasteData v) = r in v
 
 
     type ProtocellData =
@@ -37,32 +41,32 @@ module EeInfDiffModel =
 
         member r.value = let (SubstanceLinearData v) = r in v
 
-        static member create (x : FoodData) (w: WasteData) (p : ProtocellData) =
+        static member create (x : DiffFoodData) (w: DiffWasteData) (p : ProtocellData) =
             let retVal =
                 LinearData<SubstanceType, double>.defaultValue
-                    .append(Food, x.value)
-                    .append(Waste, w.value)
-                    .append(Protocell, p.value)
+                    .append(FoodSubstance, x.value)
+                    .append(WasteSubstance, w.value)
+                    .append(ProtocellSubstance, p.value)
                 |> SubstanceLinearData
 
             retVal
 
         member d.food =
-            let v = d.value[Food]
+            let v = d.value[FoodSubstance]
 
             match v.dataType with
             | ScalarData -> d.value.data[v.start.value]
             | _ -> failwith $"Incorrect data type: {v.dataType} for scalar data Food."
 
         member d.waste =
-            let v = d.value[Waste]
+            let v = d.value[WasteSubstance]
 
             match v.dataType with
             | ScalarData -> d.value.data[v.start.value]
             | _ -> failwith $"Incorrect data type: {v.dataType} for scalar data Waste."
 
         member d.protocell =
-            let v = d.value[Protocell]
+            let v = d.value[ProtocellSubstance]
 
             match v.dataType with
             | MatrixData shape ->
@@ -74,24 +78,27 @@ module EeInfDiffModel =
                 }
             | _ -> failwith $"Incorrect data type: {v.dataType} for matrix data Protocell."
 
-        member d.unpack() = d.food, d.waste, d.protocell
+
 
 
     type EeInfDiffInitParams =
         {
-            eps : double
+            /// The amount of protocells at the start.
+            eps : SubstanceAmount
             protocellInitParams : ProtocellInitParams
-            total : double
+
+            /// The amount of all substances together, which the evolution keeps.
+            total : SubstanceAmount
         }
 
         static member defaultValue =
             {
-                eps = 1.0e-2
+                eps = SubstanceAmount 1.0e-2
                 protocellInitParams = ProtocellInitParams.defaultValue
-                total = 10.0
+                total = SubstanceAmount 10.0
             }
 
-        member p.shifted shift = { p with protocellInitParams = ProtocellInitParams.create shift }
+        member p.shifted (shift : GridShift) = { p with protocellInitParams = ProtocellInitParams.create shift }
 
 
     type EeInfDiffModelParams =
@@ -101,8 +108,8 @@ module EeInfDiffModel =
         }
 
         member _.evolutionType = EvolutionType.DifferentialEvolution
-        member p.shifted shift = { p with diffInitParams = p.diffInitParams.shifted shift }
-        member p.named n = { p with eeInfModelParams.name = n }
+        member p.shifted (shift : GridShift) = { p with diffInitParams = p.diffInitParams.shifted shift }
+        member p.named (n : ModelName) = { p with eeInfModelParams.name = n }
 
         /// Default linear value, mostly for tests, as it does not have many practical purposes.
         static member defaultValue =
@@ -130,52 +137,55 @@ module EeInfDiffModel =
             diffModelParams : EeInfDiffModelParams // To keep all params used to create a model.
         }
 
-        member private md.unpack() =
-            let p = md.diffModelParams.eeInfModelParams
-            md.kernelData, md.gamma.value, p.numberOfMolecules.value, p.recyclingRate.value
-
         /// Calculates a derivative.
         member md.derivative (x : SubstanceLinearData) =
-            let f, w, u = x.unpack()
-            let k, g, n, s = md.unpack()
+            let f = x.food
+            let w = x.waste
+            let u = x.protocell
+
+            let p = md.diffModelParams.eeInfModelParams
+            let k = md.kernelData
+            let g = md.gamma.value
+            let n = p.numberOfMolecules.value
+            let s = p.recyclingRate.value
 
             let gamma_u = g * u
-            let int_gamma_u = k.domain2D.integrateValues gamma_u
+            let int_gamma_u = (k.domain2D.integrateValues gamma_u).value
             let int_k_u = k.integrateValues u
-            let int_int_k_u = k.domain2D.integrateValues int_k_u
+            let int_int_k_u = (k.domain2D.integrateValues int_k_u).value
             let f_n = (pown f n)
 
-            let df = (double n) * (s * w - f_n * int_int_k_u) |> FoodData
-            let dw = - s * w + int_gamma_u |> WasteData
+            let df = (double n) * (s * w - f_n * int_int_k_u) |> DiffFoodData
+            let dw = - s * w + int_gamma_u |> DiffWasteData
             let du = (f_n * int_k_u - gamma_u) |> ProtocellData
 
             let retVal = SubstanceLinearData.create df dw du
             retVal
 
-        member md.substanceData i x = LinearData<SubstanceType, double>.create i x |> SubstanceLinearData
-
-        member md.derivativeCalculator f (i : LinearDataInfo<SubstanceType>) =
+        member md.derivativeCalculator (f : SliceTime -> SubstanceLinearData -> unit) (i : LinearDataInfo<SubstanceType>) : DerivativeCalculator =
             let d t x =
-                let v = md.substanceData i x
-                f t v
+                let v = LinearData<SubstanceType, double>.create i x |> SubstanceLinearData
+                f (SliceTime t) v
                 let dx = md.derivative v
                 dx.value.data
 
             FullArray d
 
-        member md.invariant (v : SubstanceLinearData) =
-            let f, w, u = v.unpack()
-            let k, _, n, _ = md.unpack()
+        member md.invariant (v : SubstanceLinearData) : SubstanceAmount =
+            let f = v.food
+            let w = v.waste
+            let u = v.protocell
+            let n = md.diffModelParams.eeInfModelParams.numberOfMolecules.value
 
-            let int_u = k.domain2D.integrateValues u
+            let int_u = (md.kernelData.domain2D.integrateValues u).value
             let inv = (double n) * (int_u + w) + f
-            inv
+            SubstanceAmount inv
 
         static member create (mp : EeInfDiffModelParams) : EeInfDiffModel =
             let k = KernelData.create mp.evolutionType mp.eeInfModelParams.kernelParams
 
-            let f = FoodData (mp.diffInitParams.total - (double mp.eeInfModelParams.numberOfMolecules.value) * mp.diffInitParams.eps)
-            let w = WasteData 0.0
+            let f = DiffFoodData (mp.diffInitParams.total.value - (double mp.eeInfModelParams.numberOfMolecules.value) * mp.diffInitParams.eps.value)
+            let w = DiffWasteData 0.0
             let u = mp.diffInitParams.protocellInitParams.getU mp.diffInitParams.eps k.domain2D |> ProtocellData
             let sd = SubstanceLinearData.create f w u
 

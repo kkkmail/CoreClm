@@ -2,7 +2,10 @@
 
 open Argu
 
+open Softellect.Sys
+open Softellect.Math.Models
 open ClmSys.ModelData
+open ClmSys.ModelPrimitives
 //open Primitives.GeneralPrimitives
 open Softellect.Sys.Logging
 open Softellect.Messaging.Primitives
@@ -32,17 +35,28 @@ module AdmCommandLine =
 
     type RunData =
         {
-            y0 : double
-            tEnd : double
+            y0 : InitialConcentration
+            tEnd : EvolutionTime
         }
 
 
     type GenerateModelSettings =
         {
-            modelCodeFileName : string option
+            modelCodeFileName : FileName option
         }
 
 
+    type ModelCodeOutput =
+        | SaveModelCode
+        | OmitModelCode
+
+
+    type FailedRunQueueReset =
+        | ResetFailedRunQueue
+        | KeepFailedRunQueue
+
+
+    [<ElevationBoundary(nameof IoBoundary, "the ContGenAdm argv seam: Argu parses the raw options into these cases, and the functions below elevate them")>]
     [<CliPrefix(CliPrefix.Dash)>]
     type AddClmTaskArgs =
         | [<Mandatory>] [<Unique>] [<AltCommandLine("-i")>] IndexOfDefault of int64
@@ -76,6 +90,7 @@ module AdmCommandLine =
 
 
     and
+        [<ElevationBoundary(nameof IoBoundary, "the ContGenAdm argv seam: Argu parses the raw options into these cases, and the functions below elevate them")>]
         [<CliPrefix(CliPrefix.Dash)>]
         RunModelArgs =
         | [<Mandatory>] [<Unique>] [<AltCommandLine("-m")>] ModelId of Guid
@@ -104,6 +119,7 @@ module AdmCommandLine =
 
 
     and
+        [<ElevationBoundary(nameof IoBoundary, "the ContGenAdm argv seam: Argu parses the raw options into these cases")>]
         [<CliPrefix(CliPrefix.Dash)>]
         ModifyRunQueueArgs =
         | [<Unique>] [<AltCommandLine("-q")>] RunQueueIdToModify of Guid
@@ -145,7 +161,7 @@ module AdmCommandLine =
                     | ModifyRunQueue _ -> "tries to modify run queue."
 
 
-    let tryGetCommandLineParams (p :list<AddClmTaskArgs>) =
+    let tryGetCommandLineParams (p :list<AddClmTaskArgs>) : list<ModelCommandLineParam> option =
         let t = p |> List.tryPick (fun e -> match e with | TaskTEnd i -> Some i | _ -> None)
         let y = p |> List.tryPick (fun e -> match e with | TaskY0 i -> Some i | _ -> None)
 
@@ -156,9 +172,9 @@ module AdmCommandLine =
                 List.zip tl yl
                 |> List.map (fun (tEnd, y0) ->
                                 {
-                                    tEnd = tEnd
-                                    y0 = y0
-                                    useAbundant = false
+                                    tEnd = EvolutionTime tEnd
+                                    y0 = InitialConcentration y0
+                                    useAbundant = IgnoreAbundant
                                 }
                             )
                 |> Some
@@ -191,24 +207,24 @@ module AdmCommandLine =
         |> Option.defaultValue ClmTaskPriority.defaultValue
 
 
-    let getNumberOrRepetitions (p :list<AddClmTaskArgs>) =
+    let getNumberOrRepetitions (p :list<AddClmTaskArgs>) : RepetitionCount =
         match p |> List.tryPick (fun e -> match e with | Repetitions n -> Some n | _ -> None) with
+        | Some n -> RepetitionCount n
+        | None -> RepetitionCount.defaultValue
+
+
+    let getGenerateModelCode (p :list<AddClmTaskArgs>) : ModelCodeOutput =
+        match p |> List.tryPick (fun e -> match e with | GenerateModelCode -> Some SaveModelCode | _ -> None) with
         | Some n -> n
-        | None -> 1
+        | None -> OmitModelCode
 
 
-    let getGenerateModelCode (p :list<AddClmTaskArgs>) =
-        match p |> List.tryPick (fun e -> match e with | GenerateModelCode -> Some true | _ -> None) with
-        | Some n -> n
-        | None -> false
+    let getModelCodeFileName (p :list<AddClmTaskArgs>) : FileName option =
+        p |> List.tryPick (fun e -> match e with | ModelCodeFileName s -> s |> FileName |> Some | _ -> None)
 
 
-    let getModelCodeFileName (p :list<AddClmTaskArgs>) =
-        p |> List.tryPick (fun e -> match e with | ModelCodeFileName s -> Some s | _ -> None)
-
-
-    let getSeedValue (p :list<AddClmTaskArgs>) =
-        p |> List.tryPick (fun e -> match e with | SeedValue v -> Some v | _ -> None)
+    let getSeedValue (p :list<AddClmTaskArgs>) : ModelSeed option =
+        p |> List.tryPick (fun e -> match e with | SeedValue v -> v |> ModelSeed |> Some | _ -> None)
 
 
     let getDictionaryUpdateType (p :list<AddClmTaskArgs>) =
@@ -222,14 +238,15 @@ module AdmCommandLine =
 
 
     let tryGetModelId (p :list<RunModelArgs>) = p |> List.tryPick (fun e -> match e with | ModelId i -> Some i | _ -> None) |> Option.bind (fun e -> e |> ModelDataId |> Some)
-    let tryGetY0 (p :list<RunModelArgs>) = p |> List.tryPick (fun e -> match e with | Y0 i -> Some i | _ -> None)
-    let tryGetTEnd (p :list<RunModelArgs>) = p |> List.tryPick (fun e -> match e with | TEnd i -> Some i | _ -> None)
+    let tryGetY0 (p :list<RunModelArgs>) : InitialConcentration option = p |> List.tryPick (fun e -> match e with | Y0 i -> i |> InitialConcentration |> Some | _ -> None)
+    let tryGetTEnd (p :list<RunModelArgs>) : EvolutionTime option = p |> List.tryPick (fun e -> match e with | TEnd i -> i |> EvolutionTime |> Some | _ -> None)
     // STL no longer has a PartitionerId (the partitioner is not addressed by id); this was only used by the commented-out settings code below.
     //let tryGetPartitioner p = p |> List.tryPick (fun e -> match e with | Partitioner p -> p |> MessagingClientId |> PartitionerId |> Some | _ -> None)
     //let tryGetContGenServiceAddress p = p |> List.tryPick (fun e -> match e with | SvcAddress s -> s |> ServiceAddress |> Some | _ -> None)
     let tryGetContGenServicePort p = p |> List.tryPick (fun e -> match e with | SvcPort p -> p |> ServicePort |> Some | _ -> None)
     let tryGetRunQueueIdToModify p = p |> List.tryPick (fun e -> match e with | RunQueueIdToModify e -> e |> RunQueueId |> Some | _ -> None)
-    let getResetIfFailed p = p |> List.tryPick (fun e -> match e with | ResetIfFailed -> Some true | _ -> None) |> Option.defaultValue false
+    let getResetIfFailed (p : list<ModifyRunQueueArgs>) : FailedRunQueueReset =
+        p |> List.tryPick (fun e -> match e with | ResetIfFailed -> Some ResetFailedRunQueue | _ -> None) |> Option.defaultValue KeepFailedRunQueue
 
 
     let loadSettings p =

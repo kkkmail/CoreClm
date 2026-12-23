@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="ModelPrimitives.fs" />
     <Compile Include="ContGenPrimitives.fs" />
     <Compile Include="SolverRunnerPrimitives.fs" />
     <Compile Include="GeneralErrors.fs" />
@@ -29,6 +30,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
     <PackageReference Include="Softellect.DistributedProcessing.Core" />
+    <PackageReference Include="Softellect.Math" />
     <PackageReference Include="Softellect.Messaging" />
     <PackageReference Include="Softellect.Sys" />
     <PackageReference Include="Softellect.Wcf" />

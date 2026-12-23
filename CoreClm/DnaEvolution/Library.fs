@@ -1,11 +1,13 @@
 ﻿namespace DnaEvolution
 
+open Softellect.Math.Primitives
+
 module Levenshtein =
 
     /// Computes Levenshtein distance.
     /// http://www.fssnip.net/bj/title/Levenshtein-distance
-    let levenshtein word1 word2 =
-        let preprocess = fun (str : string) -> str.ToLower().ToCharArray()
+    let levenshtein (word1 : Word) (word2 : Word) : EditDistance =
+        let preprocess = fun (word : Word) -> word.value.ToLower().ToCharArray()
         let chars1, chars2 = preprocess word1, preprocess word2
         let m, n = chars1.Length, chars2.Length
         let table : int[,] = Array2D.zeroCreate (m + 1) (n + 1)
@@ -25,7 +27,7 @@ module Levenshtein =
                             else table.[i-1, j-1] + 2
                     table.[i, j] <- List.min [delete; insert; substitute]
 
-        table.[m, n]
+        EditDistance table.[m, n]
 
     type DnaLetter =
         | A
@@ -36,5 +38,9 @@ module Levenshtein =
         static member all = [| A; B; C; D |]
 
 
+    /// The two strands of one molecule.
     type Dna =
-        | Dna of List<DnaLetter> * List<DnaLetter>
+        {
+            firstStrand : List<DnaLetter>
+            secondStrand : List<DnaLetter>
+        }

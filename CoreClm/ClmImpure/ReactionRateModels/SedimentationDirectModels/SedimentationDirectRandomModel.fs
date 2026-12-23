@@ -16,6 +16,6 @@ module SedimentationDirectRandomModel =
             let k =
                 match t with
                 | RandomChoice -> p.sedDirDistribution.nextDouble rnd |> Some
-            getForwardRates (p.forwardScale, k)
+            getForwardRates (p.forwardScaleOpt(), k)
 
         member model.getRates t rnd r = getRatesImpl model.dictionaryData getEnantiomer (calculateRates rnd t) r

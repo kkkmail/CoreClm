@@ -7,10 +7,12 @@ open FredholmSolver.Kernel
 open FredholmSolver.EeInfIntModel2
 open FredholmSolver.EeInfChartData
 open Softellect.Analytics
+open Softellect.DistributedProcessing.Errors
 open Softellect.DistributedProcessing.Primitives.Common
 open Softellect.DistributedProcessing.Proxy.ModelGenerator
 open Softellect.DistributedProcessing.SolverRunner.Implementation
 open Softellect.DistributedProcessing.SolverRunner.Primitives
+open Softellect.Sys.Errors
 open Softellect.Sys.Logging
 open Softellect.Sys.Primitives
 open Softellect.Sys.Core
@@ -25,17 +27,17 @@ open FredholmSolver.Solver
 
 module PoissonSolver2 =
 
-    let poissonSolverId = "0275536F-53F8-4CEF-99AE-CFCC31253557" |> Guid.Parse |> SolverId
-    let poissonSolverName = "Poisson2" |> SolverName
+    let poissonSolver2Id = "0275536F-53F8-4CEF-99AE-CFCC31253557" |> Guid.Parse |> SolverId
+    let poissonSolver2Name = "Poisson2" |> SolverName
 
 
-    let createModel (mp : EeInfIntModelParams) name =
+    let createModel2 (mp : EeInfIntModelParams) (name : ModelName) : EeInfIntModel2 =
         let md = mp.named name
         let model = EeInfIntModel2.create md
         model
 
 
-    let getChartInitData (model : EeInfIntModel2) noOfEpochs =
+    let getChartInitData2 (model : EeInfIntModel2) (noOfEpochs : NoOfEpochs) : ChartInitIntData =
         {
             baseData =
                 {
@@ -48,10 +50,10 @@ module PoissonSolver2 =
         }
 
 
-    let getChartSliceData (model : EeInfIntModel2.EeInfIntModel2) (NoOfEpochs noOfEpochs) chartMod e i : ChartSliceIntData =
+    let getChartSliceData2 (model : EeInfIntModel2) (NoOfEpochs noOfEpochs) (chartMod : EpochInterval option) (e : SubstanceData) (i : EvolutionEpoch) : ChartSliceIntData =
         {
             epochNumber = i
-            progress = (decimal i) / (decimal noOfEpochs)
+            progress = (decimal i.value) / (decimal noOfEpochs)
             statData  = calculateIntStat2 model e
             substanceData  =
                 match chartMod with
@@ -60,19 +62,13 @@ module PoissonSolver2 =
                 | None -> None
         }
 
-    let outputProgress (sw : Stopwatch) noOfEpochs progressFreq i =
-        if i % progressFreq = 0 || i <= 10 then
-            let t = double sw.ElapsedMilliseconds
-            let dt = t / (double (i + 1))
-            let estCompl = DateTime.Now.AddMilliseconds(dt * (double (noOfEpochs - i - 1))).ToString("yyyy-MM-dd HH:mm:ss")
-            printfn $"Completed {i} of {noOfEpochs} steps in {(t / 60_000.0):N2} minutes. Estimated completion: {estCompl}."
 
-
-    let toWolframData (model : EeInfIntModel2) (p : PoissonEvolutionParam) (substanceData : SubstanceData) (chartData : ChartIntData) =
-        let a = $"""Get["{p.odePackChartSupportFolder}"];{Nl}{Nl}"""
+    let toWolframData2 (model : EeInfIntModel2) (p : PoissonEvolutionParam) (substanceData : SubstanceData) (chartData : ChartIntData) : WolframCode =
+        let a = $"""Get["{p.odePackChartSupportFolder.unionText}"];{Nl}{Nl}"""
         let b = $"""plotAll[1];{Nl}"""
-        let d = model.intModelParams |> toOutputString |> toWolframNotation
-        let descr = $"descr ={Nl}\"{d}{Nl}noOfEpochs = {p.noOfEpochs}\";{Nl}{Nl}"
+        let dump = model.intModelParams |> toOutputString |> ParameterDump
+        let d = (dump.withPlainName model.intModelParams.eeInfModelParams.name).value |> toWolframNotation
+        let descr = $"descr ={Nl}\"{d}{Nl}noOfEpochs = {p.noOfEpochs.unionText}\";{Nl}{Nl}"
         let gamma0 = model.intModelParams.eeInfModelParams.gammaFuncValue.gamma0.value
         let k0 = model.intModelParams.eeInfModelParams.kernelParams.kaFuncValue.k0.value
         let totalMolecules = model.intModelParams.intInitParams.totalMolecules.value
@@ -106,15 +102,15 @@ module PoissonSolver2 =
 
             let a =
                 [
-                    $"{(g (int e.epochNumber))}"
-                    $"{g e.statData.eeStatData.mean}"
-                    $"{g e.statData.eeStatData.stdDev}"
-                    $"{g e.statData.infStatData.mean}"
-                    $"{g e.statData.infStatData.stdDev}"
-                    $"{g (norm * (double e.statData.invariant))}"
-                    $"{g (norm * (double e.statData.total))}"
-                    $"{g (norm * (double e.statData.food))}"
-                    $"{g (norm * (double e.statData.waste))}"
+                    $"{(g e.epochNumber.value)}"
+                    $"{g e.statData.eeStatData.mean.value}"
+                    $"{g e.statData.eeStatData.stdDev.value}"
+                    $"{g e.statData.infStatData.mean.value}"
+                    $"{g e.statData.infStatData.stdDev.value}"
+                    $"{g (norm * (double e.statData.invariant.value))}"
+                    $"{g (norm * (double e.statData.total.value))}"
+                    $"{g (norm * (double e.statData.food.value))}"
+                    $"{g (norm * (double e.statData.waste.value))}"
                     $"{g e.progress}"
                 ]
                 |> joinStrings ", "
@@ -134,7 +130,7 @@ module PoissonSolver2 =
         let uw (e : ChartSliceIntData) =
             match e.substanceData with
             | Some v ->
-                let t = toWolframNotation (int e.epochNumber)
+                let t = toWolframNotation e.epochNumber.value
                 let u = (norm * (v.protocell.value.convert double)).value |> toWolframNotation
                 $"{{ {t}, {u} }}" |> Some
             | None -> None
@@ -148,17 +144,17 @@ module PoissonSolver2 =
 
         let uDataT = $"uDataT = {{ {ut} }};{Nl}{Nl}"
 
-        $"{a}{descr}{k0Data}{gamma0Data}{etaData}{zetaData}{kaData}{gammaData}{uData}{chartTitles}{chartDataStr}{uDataT}{b}"
+        $"{a}{descr}{k0Data}{gamma0Data}{etaData}{zetaData}{kaData}{gammaData}{uData}{chartTitles}{chartDataStr}{uDataT}{b}" |> WolframCode
 
 
     /// Outputs frame data as Wolfram m file.
-    let outputFrameData (model : EeInfIntModel2) (p : PoissonInitialData) (substanceData : SubstanceData) i =
-        let w = poissonSolverName.solverWolframParams ()
+    let outputFrameData2 (model : EeInfIntModel2) (p : PoissonInitialData) (substanceData : SubstanceData) (i : EvolutionEpoch) : unit =
+        let w = poissonSolver2Name.solverWolframParams ()
         let name = model.intModelParams.eeInfModelParams.name
 
-        match (FileName $@"{p.evolutionParam.dataFolder.value}\{(getNamePrefix name)}{i:D8}.m").tryGetFullFileName (Some w.wolframInputFolder) with
+        match (FileName $@"{p.evolutionParam.dataFolder.value}\{name.filePrefix}{i.value:D8}.m").tryGetFullFileName (Some w.wolframInputFolder) with
         | Ok wolframFileName ->
-            Logger.logTrace (fun () -> $"dataFolder: '{p.evolutionParam.dataFolder}', wolframFileName: '{wolframFileName}'.")
+            Logger.logTrace (fun () -> $"dataFolder: '{p.evolutionParam.dataFolder.unionText}', wolframFileName: '{wolframFileName.unionText}'.")
             match wolframFileName.tryEnsureFolderExists() with
             | Ok() ->
                 let totalMolecules = model.intModelParams.intInitParams.totalMolecules.value
@@ -169,23 +165,23 @@ module PoissonSolver2 =
                 let xyz = eta |> Array.mapi (fun i a -> zeta |> Array.mapi (fun j b -> [ a; b; u.map.Value |> Map.tryFind { i0 = GridIndex i; i1 = GridIndex j } |> Option.defaultValue 0.0 ])) |> Array.concat
                 let wolframData = $"{(toWolframNotation xyz)}{Nl}{Nl}"
                 File.WriteAllText(wolframFileName.value, wolframData)
-            | Error e -> Logger.logError $"Error with file name: '{wolframFileName}', error: '{e}'"
+            | Error e -> Logger.logError $"Error with file name: '{wolframFileName.unionText}', error: '{e}'"
         | Error e -> Logger.logError $"Error: '{e}'"
 
 
     /// Outputs frame data as PNG.
-    let outputFramePngData (model : EeInfIntModel2) (p : PoissonInitialData) (substanceData : SubstanceData) i =
-        let w = poissonSolverName.solverWolframParams ()
+    let outputFramePngData (model : EeInfIntModel2) (p : PoissonInitialData) (substanceData : SubstanceData) (i : EvolutionEpoch) : unit =
+        let w = poissonSolver2Name.solverWolframParams ()
         let name = model.intModelParams.eeInfModelParams.name
 
-        let n = $@"{p.evolutionParam.dataFolder.value}\{(getNamePrefix name)}{i:D8}"
+        let n = $@"{p.evolutionParam.dataFolder.value}\{name.filePrefix}{i.value:D8}"
         let iName = (FileName $@"{n}.m").tryGetFullFileName (Some w.wolframInputFolder)
         let oName = (FileName $@"{n}.png").tryGetFullFileName (Some w.wolframOutputFolder)
         Logger.logTrace (fun () -> $"iName: '{iName}', oName: '{oName}'.")
 
         match iName, oName with
         | Ok i, Ok o ->
-            Logger.logTrace (fun () -> $"dataFolder: '{p.evolutionParam.dataFolder}', i: '{i}', o: '{o}'.")
+            Logger.logTrace (fun () -> $"dataFolder: '{p.evolutionParam.dataFolder.unionText}', i: '{i.unionText}', o: '{o.unionText}'.")
             match i.tryEnsureFolderExists(), o.tryEnsureFolderExists() with
             | Ok(), Ok() ->
                 let totalMolecules = model.intModelParams.intInitParams.totalMolecules.value
@@ -207,15 +203,15 @@ module PoissonSolver2 =
 
                 match r with
                 | Some _ ->
-                    Logger.logTrace (fun () -> $"Successfully created output chart: '{o}'.")
+                    Logger.logTrace (fun () -> $"Successfully created output chart: '{o.unionText}'.")
                     ()
-                | None -> Logger.logError $"Could not create output file: '{o}'."
-            | _ -> Logger.logError $"Error with folder(s) for file name(s): '{i}', '{o}'."
+                | None -> Logger.logError $"Could not create output file: '{o.unionText}'."
+            | _ -> Logger.logError $"Error with folder(s) for file name(s): '{i.unionText}', '{o.unionText}'."
         | _ -> Logger.logError $"Error: with one or both file name(s): '{iName}', '{oName}'."
 
 
     let outputAnimation (model : EeInfIntModel2) (p : PoissonInitialData) =
-        let w = poissonSolverName.solverWolframParams ()
+        let w = poissonSolver2Name.solverWolframParams ()
         let name = model.intModelParams.eeInfModelParams.name
 
         // p.evolutionParam.framesFolder does not contain Wolfram output folder.
@@ -225,13 +221,13 @@ module PoissonSolver2 =
 
         let d =
             {
-                filePrefix = getNamePrefix name |> AnimationFilePrefix
+                filePrefix = name.toAnimationFilePrefix
                 framesFolder = framesFolder
                 frameExtension = FileExtension ".png"
                 outputFolder = outputFolder
                 animationExtension = FileExtension ".mp4"
                 tempFolder = tempFolder
-                clipDuration = p.evolutionParam.duration |> double |> ClipDuration
+                clipDuration = p.evolutionParam.duration
                 ffmpegExecutable = "C:\\FFMpeg\\bin\\ffmpeg.exe" |> FileName
             }
 
@@ -241,52 +237,59 @@ module PoissonSolver2 =
         r
 
 
-    let toWolframAnimation name duration =
-        let a = $"""Get["C:\\GitHub\\CoreClm\\Math\\odePackChartSupport.m"];{Nl}"""
-        let b = $"""createAnimation["{(getNamePrefix name)}", Large, {duration}];{Nl}"""
-        $"{a}{b}"
-
-
-    let outputChart writeLine (chartData : ChartIntData) =
-        writeLine "epochNumber,food,waste,total,invariant,eeMean,eeStdDev,infMean,infStdDev"
-
-        chartData.allChartData
-        |> List.rev
-        |> List.map (fun e -> writeLine $"{e.epochNumber},{e.statData.food},{e.statData.waste},{e.statData.total},{e.statData.invariant},{e.statData.eeStatData.mean},{e.statData.eeStatData.stdDev},{e.statData.infStatData.mean},{e.statData.infStatData.stdDev}")
-        |> ignore
-
-
     /// That's 'D in the type signature.
-    type PoissonSolverData =
+    type PoissonSolverData2 =
         {
             initialData : PoissonInitialData
             model : EeInfIntModel2
-            norm : double // Use values in %.
+            norm : PercentPerMolecule // Use values in %.
         }
 
         member p.getInitialData() = p.model.intInitialValues
-        member p.fullName = p.initialData.evolutionParam.name
+        member p.fullName : ModelName = p.initialData.evolutionParam.name
+
+        static member create (i : PoissonInitialData) : PoissonSolverData2 =
+            let model = createModel2 i.intModelParams i.fullName
+
+            {
+                initialData = i
+                model = model
+                norm = PercentPerMolecule (100.0 / (double i.intModelParams.intInitParams.totalMolecules.value)) // Use values in %.
+            }
+
+        member p.solverRunner : SolverRunner<SubstanceData> =
+            let noOfEpochs = p.initialData.evolutionParam.noOfEpochs.value
+            let psCount = p.initialData.intModelParams.eeInfModelParams.kernelParams.domainIntervals.value + 1
+            let ps = Random p.model.intModelParams.intInitParams.seedValue.value |> PoissonSampler.create _.value
+
+            let ec =
+                {
+                    poissonSampler = ps
+                    toDouble = double
+                    fromDouble = int64
+                }
+
+            let solve (_, x0) (tryCallBack : TryCallBack<SubstanceData>) =
+                let evolve e i =
+                    let e1 = p.model.evolve ec e
+                    tryCallBack.invoke (i |> decimal |> EvolutionTime) e1
+                    e1
+
+                let result = [|for i in 0..noOfEpochs -> i |] |> Array.fold evolve x0
+                (noOfEpochs |> decimal |> EvolutionTime), result
+
+            SolverRunner solve
 
 
     /// That's 'C in the type signature.
     type PoissonChartData = ChartSliceIntData
 
 
-    let createPoissonSolverData (i : PoissonInitialData) : PoissonSolverData =
-        let model = createModel i.intModelParams i.fullName
-
-        {
-            initialData = i
-            model = model
-            norm = 100.0 / (double i.intModelParams.intInitParams.totalMolecules.value) // Use values in %.
-        }
-
-
-    let poissonModelGenerator systemProxy (i : PoissonInitialData) =
+    let poissonModelGenerator2 (systemProxy : ModelGeneratorSystemProxy) (i : PoissonInitialData) : DistributedProcessingResult<ModelBinaryData> =
         let userProxy =
             {
                 getInitialData = fun () -> i
-                generateModelData = createPoissonSolverData
+                generateModelData = PoissonSolverData2.create
 
                 getSolverInputParams = fun _ ->
                     {
@@ -298,60 +301,36 @@ module PoissonSolver2 =
                     {
                         noOfOutputPoints = NoOfOutputPoints 2000
                         noOfProgressPoints = NoOfProgressPoints 100
-                        noOfResultDetailedPoints = i.evolutionParam.noOfFrames |> Option.map NoOfResultDetailedPoints
+                        noOfResultDetailedPoints = i.evolutionParam.noOfFrames |> Option.map _.toNoOfResultDetailedPoints
                     }
             }
 
-        let result = generateModel<PoissonInitialData, PoissonSolverData> systemProxy poissonSolverId userProxy
+        let result = generateModel<PoissonInitialData, PoissonSolverData2> systemProxy poissonSolver2Id userProxy
         printfn $"result: '%A{result}'."
         result
 
 
-    let poissonSolverRunner (p : PoissonSolverData) =
+    let runPoissonEvolution2 (writeLine : ReportLine -> unit) (p : PoissonParam) : RunInvariants =
+        let model = createModel2 p.initialData.intModelParams p.fullName
         let noOfEpochs = p.initialData.evolutionParam.noOfEpochs.value
-        let psCount = p.initialData.intModelParams.eeInfModelParams.kernelParams.domainIntervals.value + 1
-        let ps = Random p.model.intModelParams.intInitParams.seedValue |> PoissonSampler.create _.value
-
-        let ec =
-            {
-                poissonSampler = ps
-                toDouble = double
-                fromDouble = int64
-            }
-
-        let solve (_, x0) (tryCallBack : TryCallBack<SubstanceData>) =
-            let evolve e i =
-                let e1 = p.model.evolve ec e
-                tryCallBack.invoke (i |> decimal |> EvolutionTime) e1
-                e1
-
-            let result = [|for i in 0..noOfEpochs -> i |] |> Array.fold evolve x0
-            (noOfEpochs |> decimal |> EvolutionTime), result
-
-        SolverRunner solve
-
-
-    let runPoissonEvolution writeLine (p : PoissonParam) =
-        let model = createModel p.initialData.intModelParams p.fullName
-        let noOfEpochs = p.initialData.evolutionParam.noOfEpochs.value
-        let progressFreq = noOfEpochs / 100
+        let progressFreq = EpochInterval (noOfEpochs / 100)
         let initialValue = model.intInitialValues
         let startInv = model.invariant initialValue
         let startStat = calculateIntStat2 model initialValue
         let psCount = p.initialData.intModelParams.eeInfModelParams.kernelParams.domainIntervals.value + 1
-        let chartMod = p.initialData.evolutionParam.noOfCharts |> Option.bind (fun v -> noOfEpochs / v |> Some)
-        let frameMod = p.initialData.evolutionParam.noOfFrames |> Option.bind (fun v ->  max (noOfEpochs / v) 1 |> Some)
-        let chartFrequency = if noOfEpochs <= p.initialData.evolutionParam.maxChartPoints then 1 else noOfEpochs / p.initialData.evolutionParam.maxChartPoints
+        let chartMod = p.initialData.evolutionParam.chartInterval
+        let frameMod = p.initialData.evolutionParam.frameInterval
+        let chartFrequency = p.initialData.evolutionParam.chartPointInterval
 
-        let chartInitData = getChartInitData model p.initialData.evolutionParam.noOfEpochs
+        let chartInitData = getChartInitData2 model p.initialData.evolutionParam.noOfEpochs
         let chartDataUpdater = AsyncChartIntDataUpdater(ChartIntDataUpdater(), chartInitData) :> IAsyncUpdater<ChartSliceIntData, ChartIntData>
-        let getChartSliceData = getChartSliceData model (NoOfEpochs noOfEpochs) chartMod
-        // let outputFrameData = outputFrameData model p.initialData
+        let getChartSliceData = getChartSliceData2 model p.initialData.evolutionParam.noOfEpochs chartMod
+        // let outputFrameData = outputFrameData2 model p.initialData
         let outputFrameData = outputFramePngData model p.initialData
-        let outputChart = outputChart writeLine
+        let outputChart = PoissonSolver.outputChart writeLine
         let sw = Stopwatch.StartNew()
 
-        let ps = Random model.intModelParams.intInitParams.seedValue |> PoissonSampler.create _.value
+        let ps = Random model.intModelParams.intInitParams.seedValue.value |> PoissonSampler.create _.value
 
         let ec =
             {
@@ -361,12 +340,13 @@ module PoissonSolver2 =
             }
 
         let evolve e i =
+            let epoch = EvolutionEpoch i
             let e1 = model.evolve ec e
-            outputProgress sw noOfEpochs progressFreq i
-            if i % chartFrequency = 0 then getChartSliceData e1 i |> chartDataUpdater.addContent
+            PoissonSolver.outputProgress sw p.initialData.evolutionParam.noOfEpochs progressFreq epoch
+            if i % chartFrequency.value = 0 then getChartSliceData e1 epoch |> chartDataUpdater.addContent
 
             match frameMod with
-            | Some v -> if i % v = 0 then outputFrameData e1 i
+            | Some v -> if i % v.value = 0 then outputFrameData e1 epoch
             | None -> ()
 
             e1
@@ -377,48 +357,65 @@ module PoissonSolver2 =
         let chartData = chartDataUpdater.getContent()
         chartData |> outputChart
 
-        let wolframFileName = $@"{p.initialData.evolutionParam.outputFolder}\{p.fullName}.m"
-        let wolframData = toWolframData model p.initialData.evolutionParam result chartData
-        File.WriteAllText(wolframFileName, wolframData)
+        let wolframFileName = $@"{p.initialData.evolutionParam.outputFolder.unionText}\{p.fullName.value}.m"
+        let wolframData = toWolframData2 model p.initialData.evolutionParam result chartData
+        File.WriteAllText(wolframFileName, wolframData.value)
 
-        let wolframAnimationFileName = $@"{p.initialData.evolutionParam.outputFolder}\{getNamePrefix p.fullName}animation.m"
-        let wolframAnimationData = toWolframAnimation p.fullName p.initialData.evolutionParam.duration
-        File.WriteAllText(wolframAnimationFileName, wolframAnimationData)
+        let wolframAnimationFileName = $@"{p.initialData.evolutionParam.outputFolder.unionText}\{p.fullName.filePrefix}animation.m"
+        let wolframAnimationData = PoissonSolver.toWolframAnimation p.fullName p.initialData.evolutionParam.duration
+        File.WriteAllText(wolframAnimationFileName, wolframAnimationData.value)
 
         let elapsedTime = sw.Elapsed
         let formattedTime = $"%02d{elapsedTime.Days} %02d{elapsedTime.Hours}:%02d{elapsedTime.Minutes}:%02d{elapsedTime.Seconds}"
-        writeLine $"Elapsed Time: {formattedTime}."
+        ReportLine $"Elapsed Time: {formattedTime}." |> writeLine
 
-        writeLine $"noOfEpochs = {noOfEpochs}, noOfDomainPoints = {p.initialData.intModelParams.eeInfModelParams.kernelParams.domainIntervals}"
-        writeLine $"startInv = {startInv}, endInv = {endInv}"
-        writeLine $"start: food = {startStat.food}, waste = {startStat.waste}, u = {startStat.total}"
-        writeLine $"start: ee mean = {startStat.eeStatData.mean}, ee stdDev = {startStat.eeStatData.stdDev}, inf mean = {startStat.infStatData.mean}, inf stdDev = {startStat.infStatData.stdDev}"
-        writeLine $"end: food = {endStat.food}, waste = {endStat.waste}, u = {endStat.total}"
-        writeLine $"end: ee mean = {endStat.eeStatData.mean}, ee stdDev = {endStat.eeStatData.stdDev}, inf mean = {endStat.infStatData.mean}, inf stdDev = {endStat.infStatData.stdDev}"
+        ReportLine $"noOfEpochs = {noOfEpochs}, noOfDomainPoints = {p.initialData.intModelParams.eeInfModelParams.kernelParams.domainIntervals.unionText}" |> writeLine
+        ReportLine $"startInv = {startInv.unionText}, endInv = {endInv.unionText}" |> writeLine
+        ReportLine $"start: food = {startStat.food.value}, waste = {startStat.waste.value}, u = {startStat.total.value}" |> writeLine
+        ReportLine $"start: ee mean = {startStat.eeStatData.mean.value}, ee stdDev = {startStat.eeStatData.stdDev.value}, inf mean = {startStat.infStatData.mean.value}, inf stdDev = {startStat.infStatData.stdDev.value}" |> writeLine
+        ReportLine $"end: food = {endStat.food.value}, waste = {endStat.waste.value}, u = {endStat.total.value}" |> writeLine
+        ReportLine $"end: ee mean = {endStat.eeStatData.mean.value}, ee stdDev = {endStat.eeStatData.stdDev.value}, inf mean = {endStat.infStatData.mean.value}, inf stdDev = {endStat.infStatData.stdDev.value}" |> writeLine
 
         // TODO kk:20231216 - Temporarily return this. Decide what to do with the return value. It is not really needed except for tests.
-        startInv, endInv
+        { startInvariant = startInv; endInvariant = endInv }
+
+
+    /// Where Wolfram reads a chart from and where it puts the picture.
+    type WolframFileNames =
+        {
+            inputFile : Result<FileName, FileError>
+            outputFile : Result<FileName, FileError>
+        }
+
 
     /// The Wolfram input (.m) and output (.png) file names of one chart of a run. Was
     /// Softellect.DistributedProcessing.SolverRunner.Implementation.tryGetWolframFileNames until STL dropped it (its
     /// spec 0225); CLM was its only consumer.
-    let tryGetWolframFileNames (solverName : SolverName) (fullName : string) (FileSuffix fileSuffix) =
+    let tryGetWolframFileNames (solverName : SolverName) (fullName : ModelName) (fileSuffix : FileSuffix) : WolframFileNames =
         let w = solverName.solverWolframParams ()
 
-        let i = (FileName $"{fullName}__{fileSuffix}.m").tryGetFullFileName (Some w.wolframInputFolder)
-        let o = (FileName $"{fullName}__{fileSuffix}.png").tryGetFullFileName (Some w.wolframOutputFolder)
+        let i = (FileName $"{fullName.filePrefix}{fileSuffix.value}.m").tryGetFullFileName (Some w.wolframInputFolder)
+        let o = (FileName $"{fullName.filePrefix}{fileSuffix.value}.png").tryGetFullFileName (Some w.wolframOutputFolder)
 
-        (i, o)
+        { inputFile = i; outputFile = o }
 
 
     /// A Wolfram line plot of the series getData makes from a run's chart slices (oldest first). Was
     /// Softellect.DistributedProcessing.SolverRunner.Implementation.getWolframChart until STL dropped it (its spec 0225).
-    let getWolframChart solverName d fullName (c : list<ResultSliceData<'C>>) fileSuffix getData =
-        match tryGetWolframFileNames solverName fullName fileSuffix with
+    let getWolframChart
+        (solverName : SolverName)
+        (d : 'D)
+        (fullName : ModelName)
+        (c : list<ResultSliceData<'C>>)
+        (fileSuffix : FileSuffix)
+        (getData : 'D -> list<ResultSliceData<'C>> -> list<Scalar> -> list<Primitives.DataSeries2D> option) =
+        let names = tryGetWolframFileNames solverName fullName fileSuffix
+
+        match names.inputFile, names.outputFile with
         | Ok i, Ok o ->
             let c1 = c |> List.rev
-            let t = c1 |> List.map (fun e -> double e.t)
+            let t = c1 |> List.map (fun e -> Scalar (double e.t))
             getData d c1 t |> Option.map (getListLinePlot i o ListLineParams.defaultValue)
         | _ ->
-            Logger.logError $"getWolframChart - Cannot get data for: %A{fullName}."
+            Logger.logError $"getWolframChart - Cannot get data for: %A{fullName.value}."
             None

@@ -31,6 +31,6 @@ module CatalyticDestructionRandomModel =
                 rateGenerationType = t
                 rnd = rnd
             }
-            |> calculateCatRates
+            |> (fun i -> i.calculateCatRates())
 
         member model.getRates t rnd r = getRatesImpl model.dictionaryData getEnantiomer (calculateCatSynthRates rnd t) r

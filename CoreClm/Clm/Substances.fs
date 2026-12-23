@@ -2,6 +2,32 @@
 
 module Substances =
 
+    /// The short text a substance or an amino acid is shown by.
+    [<Struct>]
+    type SubstanceName =
+        | SubstanceName of string
+
+        member this.value = let (SubstanceName v) = this in v
+
+
+    /// A number of amino acids or sugars that a substance is built of.
+    type ResidueCount =
+        | ResidueCount of int
+
+        member this.value = let (ResidueCount v) = this in v
+
+
+    /// How many residues of a substance are L and how many are R.
+    type ChiralResidueCounts =
+        {
+            leftCount : ResidueCount
+            rightCount : ResidueCount
+        }
+
+        static member singleLeft : ChiralResidueCounts = { leftCount = ResidueCount 1; rightCount = ResidueCount 0 }
+        static member singleRight : ChiralResidueCounts = { leftCount = ResidueCount 0; rightCount = ResidueCount 1 }
+
+
     type NumberOfAminoAcids =
         | OneAminoAcid
         | TwoAminoAcids
@@ -323,14 +349,12 @@ module Substances =
             | A31 -> 30
             | A32 -> 31
 
-        static member toString (a : AminoAcid) = a.name
-
         static member toString (i : int) =
             match AminoAcid.all |> List.tryFind(fun a -> a.number = i) with
-            | Some a -> AminoAcid.toString a
+            | Some a -> a.name
             | None -> $"Invalid amino acid index %A{i}"
 
-        static member names = AminoAcid.all |> List.map (fun e -> e, e.name) |> Map.ofList
+        static member names : Map<AminoAcid, SubstanceName> = AminoAcid.all |> List.map (fun e -> e, SubstanceName e.name) |> Map.ofList
 
         static member getAminoAcids (n :NumberOfAminoAcids) =
             AminoAcid.all
@@ -372,10 +396,10 @@ module Substances =
             | L a -> a.name
             | R a -> a.name.ToLower()
 
-        member aminoAcid.noOfLR =
+        member aminoAcid.noOfLR : ChiralResidueCounts =
             match aminoAcid with
-            | L _ -> (1, 0)
-            | R _ -> (0, 1)
+            | L _ -> ChiralResidueCounts.singleLeft
+            | R _ -> ChiralResidueCounts.singleRight
 
         member aminoAcid.createSameChirality a =
             match aminoAcid with
@@ -415,7 +439,7 @@ module Substances =
 
         override peptide.ToString() = peptide.name
 
-        member peptide.noOfLR =
+        member peptide.noOfLR : ChiralResidueCounts =
             let counts =
                 peptide.aminoAcids
                 |> List.countBy (fun a -> a.isL)
@@ -425,23 +449,24 @@ module Substances =
                 match counts.TryFind v with
                 | Some c -> c
                 | None -> 0
+                |> ResidueCount
 
-            (count true, count false)
+            { leftCount = count true; rightCount = count false }
 
         /// Number of (L, R) amino acids in a peptide
-        member peptide.noOfAminoAcids =
+        member peptide.noOfAminoAcids : list<ChiralResidueCounts> =
             let (Peptide p) = peptide
-            let count a = p |> List.sumBy (fun b -> if a = b then 1 else 0)
-            AminoAcid.all |> List.map (fun a -> L a |> count, R a |> count)
+            let count a = p |> List.sumBy (fun b -> if a = b then 1 else 0) |> ResidueCount
+            AminoAcid.all |> List.map (fun a -> { leftCount = L a |> count; rightCount = R a |> count })
 
 
         /// Number of amino acid equal to input amino acid a in a peptide.
-        member peptide.noOfAminoAcid a =
+        member peptide.noOfAminoAcid (a : ChiralAminoAcid) : ResidueCount option =
             let (Peptide p) = peptide
 
             match (p |> List.sumBy (fun b -> if a = b then 1 else 0)) with
             | 0 -> None
-            | n -> Some n
+            | n -> ResidueCount n |> Some
 
 
         static member private create m n =
@@ -520,10 +545,10 @@ module Substances =
             | Ls a -> a.name
             | Rs a -> a.name.ToLower()
 
-        member sugar.noOfLR =
+        member sugar.noOfLR : ChiralResidueCounts =
             match sugar with
-            | Ls _ -> (1, 0)
-            | Rs _ -> (0, 1)
+            | Ls _ -> ChiralResidueCounts.singleLeft
+            | Rs _ -> ChiralResidueCounts.singleRight
 
         override sugar.ToString() = sugar.name
 
@@ -559,12 +584,12 @@ module Substances =
 
         override substance.ToString() = substance.name
 
-        member substance.noOfAminoAcid a =
+        member substance.noOfAminoAcid (a : ChiralAminoAcid) : ResidueCount option =
             match substance with
             | Simple _ -> None
             | Chiral c ->
                 match c = a with
-                | true -> Some 1
+                | true -> ResidueCount 1 |> Some
                 | false -> None
             | PeptideChain p -> p.noOfAminoAcid a
             | ActivatedPeptideChain p -> p.noOfAminoAcid a
@@ -641,33 +666,99 @@ module Substances =
             | _ -> Peptide a |> PeptideChain
 
 
+    /// The index of a substance in every array that has one element per substance.
+    type SubstanceIndex =
+        | SubstanceIndex of int
+
+        member this.value = let (SubstanceIndex v) = this in v
+
+
     /// Maps substances to array / vector indices.
-    type SubstanceMap = Map<Substance, int>
+    type SubstanceMap = Map<Substance, SubstanceIndex>
 
 
-    let orderPairs (a : list<ChiralAminoAcid>, b : list<ChiralAminoAcid>) =
+    /// How many of a substance take part in a reaction on one side of it. Zero for what is shown but not consumed.
+    type Multiplicity =
+        | Multiplicity of int
+
+        member this.value = let (Multiplicity v) = this in v
+
+
+    /// How much of a substance, or of several together, there is; counted in amino acids where atoms are summed.
+    type SubstanceAmount =
+        | SubstanceAmount of double
+
+        member this.value = let (SubstanceAmount v) = this in v
+
+
+    /// The amount of every substance, by SubstanceIndex: the vector the ODE solver integrates.
+    [<Softellect.Sys.NumericCarrier("the ODE state vector: its elements are the solver's numbers, read by the derivative kernel")>]
+    type SubstanceAmounts =
+        | SubstanceAmounts of double[]
+
+        member this.value = let (SubstanceAmounts v) = this in v
+
+        /// The solver may step slightly below zero; everything calculated from the amounts takes such values as zero.
+        member this.toNonNegative : SubstanceAmounts = this.value |> Array.map (max 0.0) |> SubstanceAmounts
+
+        /// The state the distributed solver starts from: the same array, not a copy.
+        member this.toVector : Softellect.Math.Primitives.Vector<double> = Softellect.Math.Primitives.Vector this.value
+
+
+    /// The time derivative of every substance amount, by SubstanceIndex.
+    [<Softellect.Sys.NumericCarrier("the ODE derivative vector: its elements are the solver's numbers, written by the derivative kernel")>]
+    type SubstanceDerivatives =
+        | SubstanceDerivatives of double[]
+
+        member this.value = let (SubstanceDerivatives v) = this in v
+
+
+    /// The L and the R amount of one amino acid, over all substances that hold it.
+    type ChiralTotal =
+        {
+            leftTotal : SubstanceAmount
+            rightTotal : SubstanceAmount
+        }
+
+
+    /// Two chains, the shorter first, and of equally long ones the lesser.
+    type OrderedChains =
+        {
+            firstChain : list<ChiralAminoAcid>
+            secondChain : list<ChiralAminoAcid>
+        }
+
+
+    let orderPairs (a : list<ChiralAminoAcid>, b : list<ChiralAminoAcid>) : OrderedChains =
+        let straight = { firstChain = a; secondChain = b }
+        let swapped = { firstChain = b; secondChain = a }
+
         if a.Length < b.Length
-        then (a, b)
+        then straight
         else
             if a.Length > b.Length
-            then (b, a)
+            then swapped
             else
-                if a <= b then (a, b)
-                else (b, a)
+                if a <= b then straight
+                else swapped
 
 
     let inline getEnantiomer i = ((^T) : (member enantiomer : 'T) i)
 
 
-    let getTotalsValue (allInd : Map<Substance, int>) (allSubst : list<Substance>) (aminoAcids : list<AminoAcid>) (x : array<double>) =
+    let getTotalsValue (allInd : SubstanceMap) (allSubst : list<Substance>) (aminoAcids : list<AminoAcid>) (amounts : SubstanceAmounts) : list<ChiralTotal> =
+        let x = amounts.value
+
         let g a =
             allSubst
-            |> List.map (fun s -> match s.noOfAminoAcid a with | Some i -> Some (x.[allInd.[s]] * (double i)) | None -> None)
+            |> List.map (fun s -> match s.noOfAminoAcid a with | Some i -> Some (x.[allInd.[s].value] * (double i.value)) | None -> None)
             |> List.choose id
             |> List.sum
+            |> SubstanceAmount
 
-        aminoAcids |> List.map (fun a -> L a |> g, R a |> g)
+        aminoAcids |> List.map (fun a -> { leftTotal = L a |> g; rightTotal = R a |> g })
 
 
-    let getTotalSubstValue (allInd : Map<Substance, int>) (allSubst : list<Substance>)  (x : array<double>) =
-        allSubst |> List.map (fun s -> x.[allInd.[s]] * (double s.atoms)) |> List.sum
+    let getTotalSubstValue (allInd : SubstanceMap) (allSubst : list<Substance>) (amounts : SubstanceAmounts) : SubstanceAmount =
+        let x = amounts.value
+        allSubst |> List.map (fun s -> x.[allInd.[s].value] * (double s.atoms)) |> List.sum |> SubstanceAmount

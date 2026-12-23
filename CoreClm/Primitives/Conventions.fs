@@ -122,7 +122,7 @@ module ConventionsV2 =
     /// - Functions carry an action in their name to indicate their purpose, e.g., add instead of addFunc.
     /// - Mutable variables are rare, so the Var suffix can be omitted.
     /// - If a function returns an Option type, indicate it in the function name rather than using a suffix, e.g., tryFindCustomer.
-    let x = 0
+    let private conventionsText : unit = ()
 
 
 /// TODO kk:20230420 - Conventions have not been formalized yet.
@@ -257,18 +257,32 @@ module Conventions =
         member r.invoke = let (SampleFunc v) = r in v
 
 
+    /// The factor of a linear SampleFunc.
+    type SampleSlope =
+        | SampleSlope of int
+
+        member r.value = let (SampleSlope v) = r in v
+
+
+    /// The constant term of a linear SampleFunc.
+    type SampleOffset =
+        | SampleOffset of int
+
+        member r.value = let (SampleOffset v) = r in v
+
+
     /// A single or multiple case DU, which can map its cases into specific functions.
     /// The part of the name without Value suffix should match the name of the relevant Func wrapper (as above).
     /// The unwrapping method should be called as the type of the function wrapper that it unwraps into
     /// and it may take parameter if needed.
     type SampleFuncValue =
         | Func1
-        | Func2 of int * int
+        | Func2 of SampleSlope * SampleOffset
 
         member f.sampleFunc _ =
             match f with
             | Func1 -> SampleFunc (fun _ -> 1)
-            | Func2 (a, b) -> SampleFunc (fun i -> a * i + b)
+            | Func2 (a, b) -> SampleFunc (fun i -> a.value * i + b.value)
 
 
     /// A single case DU wrapper around any general immutable data that IS varied over time.

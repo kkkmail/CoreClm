@@ -1,5 +1,5 @@
 name: clm-solution-build
-description: "MSBuild CoreClm/CoreClm.slnx Release x64 with -restore, every project of the solution. CLM takes STL as packages from ../Packages, so a re-pin restores first. Compiles DbData, whose SQLProvider type providers open the clm705_01 database at compile time."
+description: "MSBuild CoreClm/CoreClm.slnx Release x64 with -restore, every project of the solution. CLM takes STL as packages from ../Packages, so a re-pin restores first. Needs no database."
 kind: command
 phase: build
 qualifier: build

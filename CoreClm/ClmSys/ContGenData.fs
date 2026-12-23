@@ -34,7 +34,7 @@ module ContGenData =
     type ContGenInfo =
         {
             //partitionerId : PartitionerId
-            resultLocation : string
+            resultLocation : FolderName
             lastAllowedNodeErr : LastAllowedNodeErr
             collisionData : CollisionData
             dictionaryUpdateType : DictionaryUpdateType

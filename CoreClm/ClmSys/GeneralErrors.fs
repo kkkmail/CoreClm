@@ -9,44 +9,41 @@ open System.Runtime.InteropServices
 open Softellect.Messaging.Primitives
 open Softellect.Sys.DataAccess
 open Softellect.Sys.Errors
+open Softellect.Sys.Logging
+open Softellect.Sys.Primitives
 open ClmSys.ContGenPrimitives
 open Softellect.Messaging.Errors
 
 /// Collection of general errors & related functionality.
 module GeneralErrors =
 
+    type SourceLineNumber =
+        | SourceLineNumber of int
+
+        member this.value = let (SourceLineNumber v) = this in v
+
+
     type TraceInfo =
         {
-            memberName : string
-            sourcePath : string
-            sourceLine : int
+            memberName : CallerName
+            sourcePath : FileName
+            sourceLine : SourceLineNumber
         }
 
-
-    type Tracer() =
-        member _.doTrace([<CallerMemberName; Optional; DefaultParameterValue("")>] memberName: string,
-                          [<CallerFilePath; Optional; DefaultParameterValue("")>] path: string,
-                          [<CallerLineNumber; Optional; DefaultParameterValue(0)>] line: int) =
+        /// The compiler fills every argument at the call, so a caller writes TraceInfo.create().
+        static member create([<CallerMemberName; Optional; DefaultParameterValue("")>] memberName: string,
+                             [<CallerFilePath; Optional; DefaultParameterValue("")>] path: string,
+                             [<CallerLineNumber; Optional; DefaultParameterValue(0)>] line: int) : TraceInfo =
 
             {
-                memberName = memberName
-                sourcePath = path
-                sourceLine = line
+                memberName = CallerName memberName
+                sourcePath = FileName path
+                sourceLine = SourceLineNumber line
             }
 
 
-    let tracer = Tracer()
-
-
-    type FileError =
-        | GeneralFileExn of exn
-        | GetFolderNameExn of exn
-        | GetFileNameExn of exn
-        | FileNotFoundErr of string
-        | ReadFileExn of exn
-        | WriteFileExn of exn
-        | DeleteFileExn of exn
-        | GetObjectIdsExn of exn
+    /// What a chart file adds to Softellect.Sys.Errors.FileError.
+    type ChartFileError =
         | CreateChartsExn of exn
         | SaveChartsExn of exn
 
@@ -113,12 +110,12 @@ module GeneralErrors =
 
     type LoadClmDefaultValueError =
         | LoadClmDefaultValueDbErr of DbError
-        | CannotLoadClmDefaultValue of ClmDefaultValueId
+        | CannotLoadClmDefaultValueErr of ClmDefaultValueId
 
 
     type UpsertClmDefaultValueError =
         | UpsertClmDefaultValueDbErr of DbError
-        | CannotUpsertClmDefaultValue of ClmDefaultValueId
+        | CannotUpsertClmDefaultValueErr of ClmDefaultValueId
 
 
     type LoadCommandLineParamsError =
@@ -131,13 +128,13 @@ module GeneralErrors =
 
     type TryCreateClmTaskError =
         | TryCreateClmTaskDbErr of DbError
-        | CannotCreateClmTask of ClmTaskId
-        | ErrorWhenCreatingClmTask of ClmTaskId
+        | CannotCreateClmTaskErr of ClmTaskId
+        | CreateClmTaskErr of ClmTaskId
 
 
     type LoadClmTaskError =
         | LoadClmTaskDbErr of DbError
-        | CannotLoadClmTask of ClmTaskId
+        | CannotLoadClmTaskErr of ClmTaskId
 
 
     type LoadIncompleteClmTasksError =
@@ -150,22 +147,22 @@ module GeneralErrors =
 
     type UpdateClmTaskError =
         | UpdateClmTaskDbErr of DbError
-        | CannotUpdateClmTask of ClmTaskId
+        | CannotUpdateClmTaskErr of ClmTaskId
 
 
     type TryCreateModelDataError =
         | TryCreateModelDataDbErr of DbError
-        | ErrorWhenCreatingModelData of ModelDataId
+        | CreateModelDataErr of ModelDataId
 
 
     type LoadModelDataError =
         | LoadModelDataDbErr of DbError
-        | CannotLoadModelData of ModelDataId
+        | CannotLoadModelDataErr of ModelDataId
 
 
     type UpsertModelDataError =
         | UpsertModelDataDbErr of DbError
-        | CannotUpsertModelData of ModelDataId
+        | CannotUpsertModelDataErr of ModelDataId
 
 
     //type MapRunQueueError =
@@ -320,8 +317,3 @@ module GeneralErrors =
     //    | GetContGenServicePortErr of RegistryErrorInfo
     //    | GetContGenMinUsefulEeErr of RegistryErrorInfo
     //    | GetWorkerNodeClientPortErr of RegistryErrorInfo
-
-
-    type ClmEventHandlerError =
-        | UnhandledEventHandlerExn of string * Guid * exn
-        | StillRunningEventHandlerErr of string * Guid * DateTime

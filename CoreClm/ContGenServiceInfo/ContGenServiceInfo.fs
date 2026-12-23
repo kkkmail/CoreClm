@@ -6,6 +6,7 @@ open System.Threading
 
 open ClmSys
 open ClmSys.ContGenPrimitives
+open ClmSys.ModelPrimitives
 open ClmSys.DistributionData
 open ClmSys.SolverData
 //open Primitives.GeneralPrimitives
@@ -18,6 +19,7 @@ open Softellect.Sys.Primitives
 open Softellect.Messaging.ServiceInfo
 //open Softellect.Messaging.Settings
 open Softellect.Sys.Core
+open Softellect.Sys.Hosting.ServiceHost
 open Softellect.Wcf.Common
 open Softellect.Wcf.AppSettings
 open Softellect.Sys.Rop
@@ -39,7 +41,7 @@ open Softellect.DistributedProcessing.Primitives.Common
 
 module ServiceInfo =
 
-    let contGenServiceProgramName = "ContGenService.exe"
+    let contGenServiceProgramName = ProgramName "ContGenService.exe"
 
 
     [<Literal>]
@@ -66,7 +68,7 @@ module ServiceInfo =
 
     type RunningProcessInfo =
         {
-            started : DateTime
+            started : StartedOn
             progressUpdateInfo : ProgressUpdateInfo
         }
 
@@ -75,12 +77,12 @@ module ServiceInfo =
         with
         member this.toRunningProcessInfo() =
             {
-                started = DateTime.Now
+                started = DateTime.Now |> StartedOn
                 progressUpdateInfo = this
             }
 
 
-    let mutable private callCount = -1
+    //let mutable private callCount = -1
 
     let getServiceState _ = failwith "getServiceState is not implemented yet."
     //let getServiceState (getState : unit -> list<RunQueue> * UnitResult) =
@@ -196,14 +198,37 @@ module ServiceInfo =
     let private renderConfigValue (v : 'T) : ConfigValue = ConfigValue $"{v}"
 
 
+    type EnantiomericExcess with
+        static member tryCreate (v : ConfigValue) : Result<EnantiomericExcess, string> =
+            match Double.TryParse v.value with
+            | true, ee -> EnantiomericExcess ee |> Ok
+            | false, _ -> Error $"EnantiomericExcess is not a number: '{v.value}'."
+
+        member this.configValue : ConfigValue = renderConfigValue this.value
+
+
+    type EarlyExitCheckFrequency with
+        /// The setting holds whole minutes.
+        static member tryCreate (v : ConfigValue) : Result<EarlyExitCheckFrequency, string> =
+            match Int32.TryParse v.value with
+            | true, minutes -> minutes |> double |> TimeSpan.FromMinutes |> EarlyExitCheckFrequency |> Ok
+            | false, _ -> Error $"EarlyExitCheckFrequency is not a whole number of minutes: '{v.value}'."
+
+        member this.configValue : ConfigValue = renderConfigValue (int this.value.TotalMinutes)
+
+
+    type MaxRunTime with
+        /// The setting holds days.
+        static member tryCreate (v : ConfigValue) : Result<MaxRunTime, string> =
+            match Double.TryParse v.value with
+            | true, days -> days |> TimeSpan.FromDays |> MaxRunTime |> Ok
+            | false, _ -> Error $"MaxRunTime is not a number of days: '{v.value}'."
+
+        member this.configValue : ConfigValue = renderConfigValue this.value.TotalDays
+
+
     type AppSettingsProvider
         with
-
-        member p.getIntOrDefault (key : ConfigKey) (defaultValue : int) : int =
-            p.getOrDefault key defaultValue (fun (v : ConfigValue) -> Int32.Parse v.value |> Ok : Result<int, string>) renderConfigValue
-
-        member p.getDoubleOrDefault (key : ConfigKey) (defaultValue : float) : float =
-            p.getOrDefault key defaultValue (fun (v : ConfigValue) -> Double.Parse v.value |> Ok : Result<float, string>) renderConfigValue
 
         member provider.trySetPairCollisionResolution key (c : PairCollisionResolution) =
             provider.trySet key (ConfigValue (c.serialize()))
@@ -235,14 +260,14 @@ module ServiceInfo =
 
         member provider.trySetEarlyExitParam(d : EarlyExitParam) =
             [
-                provider.trySet earlyExitCheckFreqKey (renderConfigValue (int d.earlyExitCheckFreq.value.TotalMinutes))
+                provider.trySet earlyExitCheckFreqKey d.earlyExitCheckFreq.configValue
                 provider.trySet quickProgressKey (renderConfigValue d.quickProgress)
-                provider.trySet quickMinEeKey (renderConfigValue d.quickMinEe)
+                provider.trySet quickMinEeKey d.quickMinEe.configValue
                 provider.trySet standardProgressKey (renderConfigValue d.standardProgress)
-                provider.trySet standardMinEeKey (renderConfigValue d.standardMinEe)
+                provider.trySet standardMinEeKey d.standardMinEe.configValue
                 provider.trySet slowProgressKey (renderConfigValue d.slowProgress)
-                provider.trySet slowMinEeKey (renderConfigValue d.slowMinEe)
-                provider.trySet maxRunTimeKey (renderConfigValue d.maxRunTime.TotalDays)
+                provider.trySet slowMinEeKey d.slowMinEe.configValue
+                provider.trySet maxRunTimeKey d.maxRunTime.configValue
             ]
 
 
@@ -333,20 +358,22 @@ module ServiceInfo =
     //    | _ -> d
 
 
-    let tryCreateCollisionType s =
-        match s with
-        | nameof(NoCollisionResolution) -> NoCollisionResolution |> Some |> Ok
-        | nameof(ExcludeDuplicates) -> ExcludeDuplicates |> Some |> Ok
-        | EmptyString -> None |> Ok
-        | _ -> Error s
+    type CollisionResolutionType with
+        /// An empty setting is no collision type at all.
+        static member tryCreateOpt (v : ConfigValue) : Result<CollisionResolutionType option, ConfigValue> =
+            match v.value with
+            | nameof(NoCollisionResolution) -> NoCollisionResolution |> Some |> Ok
+            | nameof(ExcludeDuplicates) -> ExcludeDuplicates |> Some |> Ok
+            | EmptyString -> None |> Ok
+            | _ -> Error v
 
 
     let getCollisionData (provider : AppSettingsProvider) =
         let getPairCollision (defaultValue : PairCollisionResolution) key =
-            provider.getOrDefault key defaultValue (fun (v : ConfigValue) -> PairCollisionResolution.tryDeserialize v.value) (fun c -> ConfigValue (c.serialize()))
+            provider.getOrDefault key defaultValue (fun (v : ConfigValue) -> PairCollisionResolution.tryCreate v.value) (fun c -> ConfigValue (c.serialize()))
 
         let getTripleCollision (defaultValue : TripleCollisionResolution) key =
-            provider.getOrDefault key defaultValue (fun (v : ConfigValue) -> TripleCollisionResolution.tryDeserialize v.value) (fun c -> ConfigValue (c.serialize()))
+            provider.getOrDefault key defaultValue (fun (v : ConfigValue) -> TripleCollisionResolution.tryCreate v.value) (fun c -> ConfigValue (c.serialize()))
 
         {
             sugSynthColl = getPairCollision PairCollisionResolution.defaultValue sugSynthCollKey
@@ -405,18 +432,18 @@ module ServiceInfo =
 
     let loadEarlyExitParam (provider : AppSettingsProvider) =
         let getProgress key defaultValue = provider.getDecimalOrDefault key defaultValue
-        let getEe key defaultValue = provider.getDoubleOrDefault key defaultValue
+        let getEe key (defaultValue : EnantiomericExcess) = provider.getOrDefault key defaultValue EnantiomericExcess.tryCreate _.configValue
         let d = EarlyExitParam.defaultValue
 
         {
-            earlyExitCheckFreq = provider.getIntOrDefault earlyExitCheckFreqKey (int EarlyExitCheckFrequency.defaultValue.value.TotalMinutes) |> double |> TimeSpan.FromMinutes |> EarlyExitCheckFrequency
+            earlyExitCheckFreq = provider.getOrDefault earlyExitCheckFreqKey EarlyExitCheckFrequency.defaultValue EarlyExitCheckFrequency.tryCreate _.configValue
             quickProgress = getProgress quickProgressKey d.quickProgress
             quickMinEe = getEe quickMinEeKey d.quickMinEe
             standardProgress = getProgress standardProgressKey d.standardProgress
             standardMinEe = getEe standardMinEeKey d.standardMinEe
             slowProgress = getProgress slowProgressKey d.slowProgress
             slowMinEe = getEe slowMinEeKey d.slowMinEe
-            maxRunTime = provider.getDoubleOrDefault maxRunTimeKey d.maxRunTime.TotalDays |> TimeSpan.FromDays
+            maxRunTime = provider.getOrDefault maxRunTimeKey d.maxRunTime MaxRunTime.tryCreate _.configValue
         }
 
 

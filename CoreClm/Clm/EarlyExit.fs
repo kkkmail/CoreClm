@@ -24,6 +24,7 @@ open Primitives.VersionInfo
 open Clm.CalculationData
 open Clm.ModelParams
 open ClmSys.ContGenPrimitives
+open ClmSys.ModelPrimitives
 //open ClmSys.WorkerNodePrimitives
 //open ClmSys.PartitionerPrimitives
 open ClmSys.ClmErrors
@@ -37,30 +38,40 @@ module EarlyExit =
     type EarlyExitData = ChartData
 
 
-    /// Whether a rule fired, with its message only when it did. This is what Softellect.Sys.Core.bindBool returned
-    /// before STL retyped it onto CheckState/CheckedValue; the rule combinators below are built on this pair.
-    let private ruleResult (fired : bool) (message : string) =
-        match fired with
-        | true -> true, Some message
-        | false -> false, None
+    /// Which rules fired and on what values.
+    type EarlyExitMessage =
+        | EarlyExitMessage of string
+
+        member this.value = let (EarlyExitMessage v) = this in v
+        member this.append (m : EarlyExitMessage) : EarlyExitMessage = this.value + ", " + m.value |> EarlyExitMessage
+
+
+    type EarlyExitResult =
+        | EarlyExitRequired of EarlyExitMessage
+        | EarlyExitNotRequired
 
 
     type EarlyExitRule =
         | ProgressExceeds of decimal
-        | MaxWeightedAverageAbsEeExceeds of float
-        | MaxLastEeExceeds of float
-        | MaxAverageEeExceeds of float
-        | RunTimeExceeds of TimeSpan
+        | MaxWeightedAverageAbsEeExceeds of EnantiomericExcess
+        | MaxLastEeExceeds of EnantiomericExcess
+        | MaxAverageEeExceeds of EnantiomericExcess
+        | RunTimeExceeds of MaxRunTime
 
-        member r.isValid (d : EarlyExitData) =
+        member r.check (d : EarlyExitData) : EarlyExitResult =
+            let toResult (fired, message) =
+                match fired with
+                | true -> message |> EarlyExitMessage |> EarlyExitRequired
+                | false -> EarlyExitNotRequired
+
             match r with
             | ProgressExceeds p -> d.progress > p, $"progress: %A{d.progress} > %A{p}"
             | MaxWeightedAverageAbsEeExceeds e ->
-                d.eeData.maxWeightedAverageAbsEe > e, $"maxWeightedAverageAbsEe: %A{d.eeData.maxWeightedAverageAbsEe} > %A{e}"
-            | MaxLastEeExceeds e -> d.eeData.maxLastEe > e, $"maxLastEe: %A{d.eeData.maxLastEe} > %A{e}"
-            | MaxAverageEeExceeds e -> d.eeData.maxAverageEe > e, $"maxAverageEe: %A{d.eeData.maxAverageEe} > %A{e}"
-            | RunTimeExceeds e -> (DateTime.Now - d.startedOn) > e, $"runTime exceeds: {e}"
-            ||> ruleResult
+                d.eeData.maxWeightedAverageAbsEe > e, $"maxWeightedAverageAbsEe: %A{d.eeData.maxWeightedAverageAbsEe.value} > %A{e.value}"
+            | MaxLastEeExceeds e -> d.eeData.maxLastEe > e, $"maxLastEe: %A{d.eeData.maxLastEe.value} > %A{e.value}"
+            | MaxAverageEeExceeds e -> d.eeData.maxAverageEe > e, $"maxAverageEe: %A{d.eeData.maxAverageEe.value} > %A{e.value}"
+            | RunTimeExceeds e -> (DateTime.Now - d.startedOn.value) > e.value, $"runTime exceeds: {e.value}"
+            |> toResult
 
 
     /// Any rule can be satisfied.
@@ -78,46 +89,34 @@ module EarlyExit =
     type EarlyExitStrategy =
         | AnyRuleCollection of list<EarlyExitRuleCollection> // Any of the collections can be satisfied.
 
-        member e.exitEarly d =
+        member e.exitEarly (d : EarlyExitData) : EarlyExitResult =
             match e with
             | AnyRuleCollection c ->
-                match c with
-                | [] -> false, None // If there are no collections, then early exit strategy cannot work.
-                | _ ->
-                    let r v =
-                        match v with
-                        | [] -> false, None // If outer list is empty, then early exit strategy cannot work.
-                        | _ ->
-                            let g m1 m2 =
-                                match m1, m2 with
-                                | Some m1, Some m2 -> m1 + ", " + m2 |> Some
-                                | Some m1, None -> Some m1
-                                | None, Some m2 -> Some m2
-                                | None, None -> None
+                let combineOr r1 r2 =
+                    match r1, r2 with
+                    | EarlyExitRequired m1, EarlyExitRequired m2 -> m1.append m2 |> EarlyExitRequired
+                    | EarlyExitRequired m, EarlyExitNotRequired | EarlyExitNotRequired, EarlyExitRequired m -> EarlyExitRequired m
+                    | EarlyExitNotRequired, EarlyExitNotRequired -> EarlyExitNotRequired
 
-                            let combineOr (r1, m1) (r2, m2) = r1 || r2, g m1 m2
+                let combineAnd r1 r2 =
+                    match r1, r2 with
+                    | EarlyExitRequired m1, EarlyExitRequired m2 -> m1.append m2 |> EarlyExitRequired
+                    | _ -> EarlyExitNotRequired
 
-                            let foldInner (a : AnyRule) =
-                                a.value |> List.fold (fun acc b -> combineOr (b.isValid d) acc) (false, None)
+                let foldInner (a : AnyRule) = a.value |> List.fold (fun acc b -> combineOr (b.check d) acc) EarlyExitNotRequired
 
-                            let combineAnd (r1, m1) (r2, m2) = r1 && r2, g m1 m2
+                let chooser (AllOfAny v) =
+                    match v |> List.map foldInner with
+                    | [] -> None // If outer list is empty, then early exit strategy cannot work.
+                    | h :: t ->
+                        match t |> List.fold combineAnd h with
+                        | EarlyExitRequired m -> EarlyExitRequired m |> Some
+                        | EarlyExitNotRequired -> None
 
-                            let result =
-                                v
-                                |> List.map foldInner
-                                |> List.fold combineAnd (true, None)
+                // If there are no collections, then early exit strategy cannot work.
+                c |> List.tryPick chooser |> Option.defaultValue EarlyExitNotRequired
 
-                            result
-
-                    let chooser (AllOfAny v) =
-                        let x = r v
-                        match x with
-                        | false, _ -> None
-                        | true, _ -> Some x
-
-                    c |> List.tryPick chooser |> Option.defaultValue (false, None)
-
-        static member getEeValue p e =
+        static member getEeValue (p : decimal) (e : EnantiomericExcess) : EarlyExitRuleCollection =
             [
                 [
                     ProgressExceeds p

@@ -17,6 +17,9 @@
   <Project Path="Clm/Clm.fsproj">
     <Platform Project="x64" />
   </Project>
+  <Project Path="Clm.Db/Clm.Db.csproj">
+    <Platform Project="x64" />
+  </Project>
   <Project Path="ClmDefaults/ClmDefaults.fsproj">
     <Platform Project="x64" />
   </Project>

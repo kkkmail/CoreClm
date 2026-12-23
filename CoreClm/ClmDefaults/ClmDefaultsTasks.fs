@@ -1,6 +1,7 @@
 ﻿namespace ClmDefaults
 
 open AllDefaults
+open DefaultValuesExt
 open DbData.Configuration
 open DbData.DatabaseTypesDbo
 open DbData.DatabaseTypesClm
@@ -12,7 +13,7 @@ module ClmDefaultsTasks =
         printfn "saveAllDefaults: Saving all defaults."
 
         let saveDefault (_, (d : ClmDefaultValue)) =
-            printfn $"    %A{d.clmDefaultValueId}"
+            printfn $"    {d.clmDefaultValueId.caseText}"
 
             match upsertClmDefaultValue getContGenConnectionString d with
             | Ok() -> ()

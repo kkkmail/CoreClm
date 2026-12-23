@@ -40,7 +40,7 @@ module AcFwdCatalyticLigationRandomModel =
                         rnd = rnd
                     }
             }
-            |> calculateAcCatRates
+            |> (fun i -> i.calculateAcCatRates())
 
         member private model.info =
             {

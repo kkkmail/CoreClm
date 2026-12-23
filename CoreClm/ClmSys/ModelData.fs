@@ -23,7 +23,8 @@ module ModelData =
 
         member u.serialize() = $"{u}"
 
-        static member tryDeserialize (s : string) =
+        /// Reads the text of serialize() back.
+        static member tryCreate (s : string) : Result<DictionaryUpdateType, string> =
             match s with
             | nameof(AllRateData) -> Ok AllRateData
             | nameof(NonOptionalRateDataOnly) -> Ok NonOptionalRateDataOnly
@@ -39,12 +40,13 @@ module ModelData =
         member collision.serialize() =
             $"{nameof(collision.collisionA)}{ValueSeparator}{collision.collisionA}{ListSeparator}{nameof(collision.collisionB)}{ValueSeparator}{collision.collisionB}"
 
-        static member tryDeserialize (s : string) =
+        /// Reads the text of serialize() back.
+        static member tryCreate (s : string) : PairCollisionResolutionType option =
             let d = PairCollisionResolutionType.defaultValue
             let p = parseSimpleSetting s
-            let tryDeserialize v = p |> Map.tryFind v |> Option.map CollisionResolutionType.tryDeserialize |> Option.flatten
+            let tryRead v = p |> Map.tryFind v |> Option.map CollisionResolutionType.tryCreate |> Option.flatten
 
-            match nameof(d.collisionA) |> tryDeserialize, nameof(d.collisionB) |> tryDeserialize with
+            match nameof(d.collisionA) |> tryRead, nameof(d.collisionB) |> tryRead with
             | Some a, Some b ->
                 {
                     collisionA = a
@@ -77,7 +79,8 @@ module ModelData =
             | EachInPair e -> $"{nameof(EachInPair)}{DiscriminatedUnionSeparator}{e.serialize()}"
 
 
-        static member tryDeserialize (s : string) =
+        /// Reads the text of serialize() back.
+        static member tryCreate (s : string) : Result<PairCollisionResolution, string> =
             match s with
             | nameof(PairCollision) -> Ok PairCollision
             | _ ->
@@ -85,7 +88,7 @@ module ModelData =
 
                 match s.Replace(" ", "").StartsWith(start) with
                 | true ->
-                    let r = s.Substring(start.Length) |> PairCollisionResolutionType.tryDeserialize |> Option.bind (fun e -> e |> EachInPair |> Some)
+                    let r = s.Substring(start.Length) |> PairCollisionResolutionType.tryCreate |> Option.bind (fun e -> e |> EachInPair |> Some)
 
                     match r with
                     | Some v -> Ok v
@@ -106,12 +109,13 @@ module ModelData =
         member collision.serialize() =
             $"{nameof(collision.collisionA)}{ValueSeparator}{collision.collisionA}{ListSeparator}{nameof(collision.collisionB)}{ValueSeparator}{collision.collisionB}{ListSeparator}{nameof(collision.collisionC)}{ValueSeparator}{collision.collisionC}"
 
-        static member tryDeserialize (s : string) =
+        /// Reads the text of serialize() back.
+        static member tryCreate (s : string) : TripleCollisionResolutionType option =
             let d = TripleCollisionResolutionType.defaultValue
             let p = parseSimpleSetting s
-            let tryDeserialize v = p |> Map.tryFind v |> Option.map CollisionResolutionType.tryDeserialize |> Option.flatten
+            let tryRead v = p |> Map.tryFind v |> Option.map CollisionResolutionType.tryCreate |> Option.flatten
 
-            match nameof(d.collisionA) |> tryDeserialize, nameof(d.collisionB) |> tryDeserialize, nameof(d.collisionC) |> tryDeserialize with
+            match nameof(d.collisionA) |> tryRead, nameof(d.collisionB) |> tryRead, nameof(d.collisionC) |> tryRead with
             | Some a, Some b, Some c ->
                 {
                     collisionA = a
@@ -146,7 +150,8 @@ module ModelData =
             | TripleCollision -> nameof(TripleCollision)
             | EachInTriple e -> $"{nameof(EachInTriple)}{DiscriminatedUnionSeparator}{e.serialize()}"
 
-        static member tryDeserialize (s : string) : Result<TripleCollisionResolution, string> =
+        /// Reads the text of serialize() back.
+        static member tryCreate (s : string) : Result<TripleCollisionResolution, string> =
             match s with
             | nameof(TripleCollision) -> Ok TripleCollision
             | _ ->
@@ -154,7 +159,7 @@ module ModelData =
 
                 match s.Replace(" ", "").StartsWith(start) with
                 | true ->
-                    let r = s.Substring(start.Length) |> TripleCollisionResolutionType.tryDeserialize |> Option.bind (fun e -> e |> EachInTriple |> Some)
+                    let r = s.Substring(start.Length) |> TripleCollisionResolutionType.tryCreate |> Option.bind (fun e -> e |> EachInTriple |> Some)
 
                     match r with
                     | Some v -> Ok v

@@ -1,6 +1,8 @@
 ﻿namespace Clm
 
 open Softellect.DistributedProcessing.Primitives.Common
+open Softellect.Math.Models
+open Softellect.Sys
 
 //open Primitives.SolverPrimitives
 
@@ -15,6 +17,7 @@ open Clm.Reactions
 open Clm.ModelParams
 open Clm.ReactionTypes
 open ClmSys.ContGenPrimitives
+open ClmSys.ModelPrimitives
 
 module CalculationData =
 
@@ -80,7 +83,7 @@ module CalculationData =
         (peptideCatalysts |> List.map ActivatedPeptide |> List.map ActivatedPeptideChain)
 
 
-    let createAllInd allSubst = allSubst |> List.mapi (fun i s -> (s, i)) |> Map.ofList
+    let createAllInd (allSubst : list<Substance>) : SubstanceMap = allSubst |> List.mapi (fun i s -> (s, SubstanceIndex i)) |> Map.ofList
     let getPeptideCatalysts (peptides : list<Peptide>) = peptides |> List.filter (fun p -> p.length > 2)
 
 
@@ -113,8 +116,8 @@ module CalculationData =
 
             allChains : list<list<ChiralAminoAcid>>
             allSubst : list<Substance>
-            allInd : Map<Substance, int>
-            allNamesMap : Map<Substance, string>
+            allInd : SubstanceMap
+            allNamesMap : Map<Substance, SubstanceName>
         }
 
         static member create (p : SubstInfoParam) =
@@ -131,7 +134,7 @@ module CalculationData =
                 |> List.filter(fun a -> a.Length >= p.sedDirInfo.sedDirReagentInfo.minSedDirChainLength.length && a.Length <= p.sedDirInfo.sedDirReagentInfo.maxSedDirChainLength.length)
                 |> List.map (fun e -> SedDirReagent e)
 
-            let simReagents a = reagents |> List.filter (fun e -> (e.startsWith (L a)) || e.startsWith (R a))
+            let simReagents a = reagents |> List.filter (fun e -> e.firstAminoAcid = Some (L a) || e.firstAminoAcid = Some (R a))
 
             let ligationPairs =
                 List.allPairs allLigChains allLigChains
@@ -172,7 +175,7 @@ module CalculationData =
                 allChains = allChains
                 allSubst = allSubst
                 allInd = createAllInd allSubst
-                allNamesMap = allSubst |> List.map (fun s -> s, s.name) |> Map.ofList
+                allNamesMap = allSubst |> List.map (fun s -> s, SubstanceName s.name) |> Map.ofList
             }
 
         member si.synthesisReactions = si.chiralAminoAcids |> List.map SynthesisReaction
@@ -366,19 +369,97 @@ module CalculationData =
             }
 
 
+    // A term of a derivative is a coefficient times the amounts of zero to four substances, given by their indices.
     type LevelZero = double
-    type LevelOne = double * int
-    type LevelTwo = double * int * int
-    type LevelThree = double * int * int * int
-    type LevelFour = double * int * int * int * int
+
+
+    [<NumericCarrier("an element of the derivative arrays: the coefficient and the index the kernel reads")>]
+    type LevelOne =
+        {
+            coeff : double
+            j1 : int
+        }
+
+
+    [<NumericCarrier("an element of the derivative arrays: the coefficient and the indices the kernel reads")>]
+    type LevelTwo =
+        {
+            coeff : double
+            j1 : int
+            j2 : int
+        }
+
+
+    [<NumericCarrier("an element of the derivative arrays: the coefficient and the indices the kernel reads")>]
+    type LevelThree =
+        {
+            coeff : double
+            j1 : int
+            j2 : int
+            j3 : int
+        }
+
+
+    [<NumericCarrier("an element of the derivative arrays: the coefficient and the indices the kernel reads")>]
+    type LevelFour =
+        {
+            coeff : double
+            j1 : int
+            j2 : int
+            j3 : int
+            j4 : int
+        }
+
+
+    /// The coefficient of one term of a derivative: a rate times the net number of molecules, negative when consumed.
+    [<Struct>]
+    type DerivativeCoefficient =
+        | DerivativeCoefficient of double
+
+        member this.value = let (DerivativeCoefficient v) = this in v
+
+
+    /// The time derivative of one substance amount.
+    [<Struct>]
+    type DerivativeValue =
+        | DerivativeValue of double
+
+        member this.value = let (DerivativeValue v) = this in v
+
+
+    /// Two substances in the order their amounts are multiplied.
+    type SubstancePair =
+        {
+            s1 : Substance
+            s2 : Substance
+        }
+
+
+    /// Three substances in the order their amounts are multiplied.
+    type SubstanceTriple =
+        {
+            s1 : Substance
+            s2 : Substance
+            s3 : Substance
+        }
+
+
+    /// Four substances in the order their amounts are multiplied.
+    type SubstanceQuadruple =
+        {
+            s1 : Substance
+            s2 : Substance
+            s3 : Substance
+            s4 : Substance
+        }
 
 
     type SubstUpdateInfo =
         | NoSubst
         | OneSubst of Substance
-        | TwoSubst of Substance * Substance
-        | ThreeSubst of Substance * Substance * Substance
-        | FourSubst of Substance * Substance * Substance * Substance
+        | TwoSubst of SubstancePair
+        | ThreeSubst of SubstanceTriple
+        | FourSubst of SubstanceQuadruple
 
         static member create i =
             match i with
@@ -388,16 +469,18 @@ module CalculationData =
                 | [] -> h1 |> OneSubst
                 | h2 :: t2 ->
                     match t2 with
-                    | [] -> (h1, h2) |> TwoSubst
+                    | [] -> TwoSubst { s1 = h1; s2 = h2 }
                     | h3 :: t3 ->
                         match t3 with
-                        | [] -> (h1, h2, h3) |> ThreeSubst
+                        | [] -> ThreeSubst { s1 = h1; s2 = h2; s3 = h3 }
                         | h4 :: t4 ->
                             match t4 with
-                            | [] -> (h1, h2, h3, h4) |> FourSubst
+                            | [] -> FourSubst { s1 = h1; s2 = h2; s3 = h3; s4 = h4 }
                             | _ -> failwith $"SubstUpdateInfo: invalid input: %A{i}"
 
 
+    /// All terms of the derivative of one substance, by the number of amounts they multiply.
+    [<NumericCarrier("the derivative arrays: level0 holds the bare coefficients the kernel sums")>]
     type ModelIndices =
         {
             level0 : array<LevelZero>
@@ -416,30 +499,32 @@ module CalculationData =
                 level4 = [||]
             }
 
-        static member create (m : Map<Substance, int>) (i : list<double * SubstUpdateInfo>) =
+        static member create (m : SubstanceMap) (i : list<DerivativeCoefficient * SubstUpdateInfo>) : ModelIndices =
+            let idx s = m.[s].value
+
             let l0 =
                 i
-                |> List.map (fun (v, e) -> match e with | NoSubst -> Some v | _ -> None)
+                |> List.map (fun (v, e) -> match e with | NoSubst -> Some v.value | _ -> None)
                 |> List.choose id
 
             let l1 =
                 i
-                |> List.map (fun (v, e) -> match e with | OneSubst s1 -> Some (v, m.[s1]) | _ -> None)
+                |> List.map (fun (v, e) -> match e with | OneSubst s -> Some ({ coeff = v.value; j1 = idx s } : LevelOne) | _ -> None)
                 |> List.choose id
 
             let l2 =
                 i
-                |> List.map (fun (v, e) -> match e with | TwoSubst (s1, s2) -> Some (v, m.[s1], m.[s2]) | _ -> None)
+                |> List.map (fun (v, e) -> match e with | TwoSubst s -> Some ({ coeff = v.value; j1 = idx s.s1; j2 = idx s.s2 } : LevelTwo) | _ -> None)
                 |> List.choose id
 
             let l3 =
                 i
-                |> List.map (fun (v, e) -> match e with | ThreeSubst (s1, s2, s3) -> Some (v, m.[s1], m.[s2], m.[s3]) | _ -> None)
+                |> List.map (fun (v, e) -> match e with | ThreeSubst s -> Some ({ coeff = v.value; j1 = idx s.s1; j2 = idx s.s2; j3 = idx s.s3 } : LevelThree) | _ -> None)
                 |> List.choose id
 
             let l4 =
                 i
-                |> List.map (fun (v, e) -> match e with | FourSubst (s1, s2, s3, s4) -> Some (v, m.[s1], m.[s2], m.[s3], m.[s4]) | _ -> None)
+                |> List.map (fun (v, e) -> match e with | FourSubst s -> Some ({ coeff = v.value; j1 = idx s.s1; j2 = idx s.s2; j3 = idx s.s3; j4 = idx s.s4 } : LevelFour) | _ -> None)
                 |> List.choose id
 
             {
@@ -451,69 +536,85 @@ module CalculationData =
             }
 
 
-    let calculateTotalSubst (totalSubst : array<LevelOne>) (x: double[]) =
+    /// The terms of the L and of the R total of one amino acid.
+    type ChiralTotalTerms =
+        {
+            leftTerms : array<LevelOne>
+            rightTerms : array<LevelOne>
+        }
+
+
+    let calculateTotalSubst (totalSubst : array<LevelOne>) (amounts : SubstanceAmounts) : SubstanceAmount =
+        let x = amounts.value
         let mutable sum = 0.0
 
-        for coeff, j1 in totalSubst do
-            sum <- sum + coeff * x.[j1]
+        for t in totalSubst do
+            sum <- sum + t.coeff * x.[t.j1]
 
-        sum
+        SubstanceAmount sum
 
 
-    let calculateTotals (totals : array<array<LevelOne> * array<LevelOne>>) (x: double[]) =
+    let calculateTotals (totals : array<ChiralTotalTerms>) (amounts : SubstanceAmounts) : array<ChiralTotal> =
         totals
-        |> Array.map (fun (l, r) -> calculateTotalSubst l x, calculateTotalSubst r x)
+        |> Array.map (fun t -> { leftTotal = calculateTotalSubst t.leftTerms amounts; rightTotal = calculateTotalSubst t.rightTerms amounts })
 
 
-    let calculateDerivativeValue (x: double[]) (indices : ModelIndices) : double =
+    let calculateDerivativeValue (amounts : SubstanceAmounts) (indices : ModelIndices) : DerivativeValue =
+        let x = amounts.value
         let mutable sum = 0.0
 
         for coeff in indices.level0 do
             sum <- sum + coeff
 
-        for coeff, j1 in indices.level1 do
-            sum <- sum + coeff * x.[j1]
+        for t in indices.level1 do
+            sum <- sum + t.coeff * x.[t.j1]
 
-        for coeff, j1, j2 in indices.level2 do
-            sum <- sum + coeff * x.[j1] * x.[j2]
+        for t in indices.level2 do
+            sum <- sum + t.coeff * x.[t.j1] * x.[t.j2]
 
-        for coeff, j1, j2, j3 in indices.level3 do
-            sum <- sum + coeff * x.[j1] * x.[j2] * x.[j3]
+        for t in indices.level3 do
+            sum <- sum + t.coeff * x.[t.j1] * x.[t.j2] * x.[t.j3]
 
-        for coeff, j1, j2, j3, j4 in indices.level4 do
-            sum <- sum + coeff * x.[j1] * x.[j2] * x.[j3] * x.[j4]
+        for t in indices.level4 do
+            sum <- sum + t.coeff * x.[t.j1] * x.[t.j2] * x.[t.j3] * x.[t.j4]
 
-        sum
+        DerivativeValue sum
 
 
-    let calculateByRefDerivativeValue (x : nativeptr<double>) (indices : ModelIndices)  : double =
+    /// The amounts as the native ODE solver hands them over: its own memory, valid during the call only.
+    [<Struct; NoEquality; NoComparison>]
+    type SubstanceAmountsPointer =
+        | SubstanceAmountsPointer of nativeptr<double>
+
+        member this.value = let (SubstanceAmountsPointer v) = this in v
+
+
+    let calculateByRefDerivativeValue (amounts : SubstanceAmountsPointer) (indices : ModelIndices) : DerivativeValue =
+        let x = amounts.value
         let mutable sum = 0.0
 
         for coeff in indices.level0 do
             sum <- sum + coeff
 
-        for coeff, j1 in indices.level1 do
-            sum <- sum + coeff * (NativePtr.get x j1)
+        for t in indices.level1 do
+            sum <- sum + t.coeff * (NativePtr.get x t.j1)
 
-        for coeff, j1, j2 in indices.level2 do
-            sum <- sum + coeff * (NativePtr.get x j1) * (NativePtr.get x j2)
+        for t in indices.level2 do
+            sum <- sum + t.coeff * (NativePtr.get x t.j1) * (NativePtr.get x t.j2)
 
-        for coeff, j1, j2, j3 in indices.level3 do
-            sum <- sum + coeff * (NativePtr.get x j1) * (NativePtr.get x j2) * (NativePtr.get x j3)
+        for t in indices.level3 do
+            sum <- sum + t.coeff * (NativePtr.get x t.j1) * (NativePtr.get x t.j2) * (NativePtr.get x t.j3)
 
-        for coeff, j1, j2, j3, j4 in indices.level4 do
-            sum <- sum + coeff * (NativePtr.get x j1) * (NativePtr.get x j2) * (NativePtr.get x j3) * (NativePtr.get x j4)
+        for t in indices.level4 do
+            sum <- sum + t.coeff * (NativePtr.get x t.j1) * (NativePtr.get x t.j2) * (NativePtr.get x t.j3) * (NativePtr.get x t.j4)
 
-        sum
-
-
-    let makeNonNegative (x: double[]) = x |> Array.map (max 0.0)
+        DerivativeValue sum
 
 
     type ModelCalculationData =
         {
             totalSubst : array<LevelOne>
-            totals : array<array<LevelOne> * array<LevelOne>>
+            totals : array<ChiralTotalTerms>
             modelIndices : array<ModelIndices>
         }
 
@@ -524,29 +625,29 @@ module CalculationData =
                 modelIndices = [||]
             }
 
-        member md.getDerivative x =
-            let y = makeNonNegative x
-            md.modelIndices |> Array.map (calculateDerivativeValue y)
+        member md.getDerivative (x : SubstanceAmounts) : SubstanceDerivatives =
+            let y = x.toNonNegative
+            md.modelIndices |> Array.map (fun i -> (calculateDerivativeValue y i).value) |> SubstanceDerivatives
 
-        member md.getTotalSubst x = x |> makeNonNegative |> calculateTotalSubst md.totalSubst
-        member md.getTotals x = x |> makeNonNegative |> calculateTotals md.totals
-        member md.derivativeCalculator = DerivativeCalculator.FullArray (fun _ x -> md.getDerivative x)
+        member md.getTotalSubst (x : SubstanceAmounts) : SubstanceAmount = x.toNonNegative |> calculateTotalSubst md.totalSubst
+        member md.getTotals (x : SubstanceAmounts) : array<ChiralTotal> = x.toNonNegative |> calculateTotals md.totals
+        member md.derivativeCalculator = DerivativeCalculator.FullArray (fun _ x -> (x |> SubstanceAmounts |> md.getDerivative).value)
 
-        static member createTotalSubst (si : SubstInfo) =
+        static member createTotalSubst (si : SubstInfo) : array<LevelOne> =
             si.allSubst
-            |> List.map (fun s -> (double s.atoms, si.allInd.[s] ))
+            |> List.map (fun s -> ({ coeff = double s.atoms; j1 = si.allInd.[s].value } : LevelOne))
             |> Array.ofList
 
-        static member createTotals (si : SubstInfo) : array<array<LevelOne> * array<LevelOne>> =
+        static member createTotals (si : SubstInfo) : array<ChiralTotalTerms> =
             let g a =
                 si.allSubst
-                |> List.map (fun s -> match s.noOfAminoAcid a with | Some i -> Some (double i, si.allInd.[s]) | None -> None)
+                |> List.map (fun s -> match s.noOfAminoAcid a with | Some i -> Some ({ coeff = double i.value; j1 = si.allInd.[s].value } : LevelOne) | None -> None)
                 |> List.choose id
                 |> Array.ofList
 
             let y =
                 si.aminoAcids
-                |> List.map (fun a -> L a |> g, R a |> g)
+                |> List.map (fun a -> { leftTerms = L a |> g; rightTerms = R a |> g })
                 |> Array.ofList
 
             y
@@ -563,7 +664,7 @@ module CalculationData =
                 |> List.groupBy fst
                 |> List.map (fun (s, e) -> s, e |> List.map snd |> List.sum)
                 |> List.filter (fun (_, e) -> e <> 0)
-                |> List.map (fun (s, m) -> s, ((double m) * v, r))
+                |> List.map (fun (s, m) -> s, ((double m) * v |> DerivativeCoefficient, r))
 
             let getRates chooser =
                 normalized
@@ -579,7 +680,7 @@ module CalculationData =
                 |> List.map (fun (s, l) -> si.allInd.[s], l |> List.map (fun (_, e) -> e) |> ModelIndices.create si.allInd)
                 |> Map.ofList
 
-            [| for i in 0..(si.allSubst.Length - 1) -> allMap.TryFind i |]
+            [| for i in 0..(si.allSubst.Length - 1) -> allMap.TryFind (SubstanceIndex i) |]
             |> Array.map (fun e -> match e with | Some v -> v | None -> ModelIndices.defaultValue)
 
         static member create (si : SubstInfo) (allReac : list<AnyReaction>) =
@@ -590,21 +691,21 @@ module CalculationData =
             }
 
 
-    type ModelBinaryData =
+    type ClmModelBinaryData =
         {
             calculationData : ModelCalculationData
-            allRawReactions : list<ReactionName * int64>
-            allReactions : list<ReactionName * int64>
+            allRawReactions : list<ReactionName * ReactionCount>
+            allReactions : list<ReactionName * ReactionCount>
         }
 
 
     type ModelAllData =
         {
             modelDataParams : ModelDataParams
-            modelBinaryData : ModelBinaryData
+            modelBinaryData : ClmModelBinaryData
         }
 
-        member this.getModelDataParamsWithExtraData() : ModelDataParamsWithExtraData =
+        member this.getModelDataParamsWithExtraData() : ModelDataParamsWithExtraData<ChiralTotal> =
             let numberOfAminoAcids = this.modelDataParams.modelInfo.numberOfAminoAcids
             let maxPeptideLength = this.modelDataParams.modelInfo.maxPeptideLength
             let chiralAminoAcids = ChiralAminoAcid.getAminoAcids numberOfAminoAcids
@@ -617,27 +718,20 @@ module CalculationData =
                 regularParams =
                     {
                         modelDataParams = this.modelDataParams
-                        allSubstData =
-                            {
-                                allSubst = allSubst
-                                allInd = allInd
-                                allRawReactions = this.modelBinaryData.allRawReactions
-                                allReactions = this.modelBinaryData.allReactions
-                            }
+                        allSubstData = AllSubstData.create allSubst allInd this.modelBinaryData.allRawReactions this.modelBinaryData.allReactions
                     }
 
                 funcParams =
-                    {
-                        getTotals = this.modelBinaryData.calculationData.getTotals
-                        getTotalSubst = this.modelBinaryData.calculationData.getTotalSubst
-                        getDerivative = this.modelBinaryData.calculationData.getDerivative
-                    }
+                    ModelDataFuncParams.create
+                        this.modelBinaryData.calculationData.getTotals
+                        this.modelBinaryData.calculationData.getTotalSubst
+                        this.modelBinaryData.calculationData.getDerivative
             }
 
 
     type ModelDataRaw =
         {
-            seedValue : int option
+            seedValue : ModelSeed option
             modelData : ModelAllData
         }
 

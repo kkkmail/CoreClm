@@ -12,12 +12,26 @@ open ClmSys.DistributionData
 //open Primitives.GeneralData
 open ClmSys.ContGenPrimitives
 open ClmSys.ModelData
+open ClmSys.ModelPrimitives
 
 
 module FSharpCodeExt =
 
-    let increaseShift shift = shift + "    "
-    let increaseShiftTwice shift = shift |> increaseShift |> increaseShift
+    /// One level of indentation in the generated code.
+    [<Literal>]
+    let CodeShift = "    "
+
+    [<Literal>]
+    let CodeShiftTwice = CodeShift + CodeShift
+
+
+    /// A piece of generated F# source, of one line or many.
+    type FSharpCode =
+        | FSharpCode of string
+
+        member this.value = let (FSharpCode v) = this in v
+
+
     let toArray (arr: 'T [,]) = arr |> Seq.cast<'T> |> Seq.toArray
 
     type System.Int32
@@ -35,6 +49,11 @@ module FSharpCodeExt =
         member this.toFSharpCode = "\"" + this.ToString() + "\""
 
 
+    type System.String
+        with
+        member this.toFSharpCode = "\"" + this + "\""
+
+
     type System.Decimal
         with
         member this.toFSharpCode = this.ToString() + "m"
@@ -45,50 +64,35 @@ module FSharpCodeExt =
         |> Seq.fold f state
 
 
-    let toFloat (s : string) =
-        match s.Contains(".") with
-        | true -> s
-        | false ->
-            match s.ToUpper().Contains("E+") || s.ToUpper().Contains("E-") with
+    type System.Double
+        with
+
+        /// A whole number gets a ".0", or the generated code would hold an int.
+        member this.toFSharpCode =
+            let s = this.ToString()
+
+            match s.Contains(".") with
             | true -> s
-            | false -> s + ".0"
+            | false ->
+                match s.ToUpper().Contains("E+") || s.ToUpper().Contains("E-") with
+                | true -> s
+                | false -> s + ".0"
 
 
-    let doubleFSharpString (d : double) = d.ToString() |> toFloat
+    type Option<'T>
+        with
 
+        /// For a value whose code is an expression.
+        member this.toFSharpCode (toCode : 'T -> string) =
+            match this with
+            | Some v -> (toCode v) + " |> Some"
+            | None -> "None"
 
-    let doubleOptFSharpString (d : double option) =
-        match d with
-        | Some v -> "Some " + (v.ToString() |> toFloat)
-        | None -> "None"
-
-
-    let stringOptFSharpString (s : string option) =
-        match s with
-        | Some v -> $"Some \"{v}\""
-        | None -> "None"
-
-
-    let arrayToFSharpString (a : double[]) (shift : string) =
-        let s =
-            a
-            |> Array.map (fun e -> doubleFSharpString e)
-            |> String.concat "; "
-        shift + "[| " + s + " |]"
-
-
-    let array2DToFSharpString (a : double[,]) (shift : string) =
-        let arrayShift = shift |> increaseShift
-
-        let s =
-            [| for i in 0..((Array2D.length1 a) - 1) -> i |]
-            |> Array.map (fun i -> a.[i,*])
-            |> Array.map (fun e -> arrayToFSharpString e arrayShift)
-            |> String.concat Nl
-
-        shift + "[| " + Nl +
-        s + Nl +
-        shift + "|]" + Nl
+        /// For a value whose code is a single literal.
+        member this.toLiteralFSharpCode (toCode : 'T -> string) =
+            match this with
+            | Some v -> "Some " + (toCode v)
+            | None -> "None"
 
 
     type Substance
@@ -102,9 +106,9 @@ module FSharpCodeExt =
 
         member this.toFSharpCode =
             "{ " +
-            "    threshold = " + (doubleOptFSharpString this.threshold) + "; " +
-            "    scale = " + (doubleOptFSharpString this.scale) + "; " +
-            "    shift = " + (doubleOptFSharpString this.shift) +
+            "    threshold = " + (this.threshold.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + "; " +
+            "    scale = " + (this.scale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + "; " +
+            "    shift = " + (this.shift.toLiteralFSharpCode (fun e -> e.toFSharpCode)) +
             "}"
 
 
@@ -131,11 +135,6 @@ module FSharpCodeExt =
             let (EeDistribution d) = distr
             d.toFSharpCode + " |> " + "EeDistribution"
 
-
-    let toEeDistrOpt (distr : EeDistribution option) =
-        match distr with
-        | Some d -> d.toFSharpCode + " |> " + "Some"
-        | None -> "None"
 
 
     type EeDistributionGetter
@@ -171,7 +170,7 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
             shift + "    rateMultiplierDistr = " + (p.rateMultiplierDistr.toFSharpCode) + Nl +
-            shift + "    eeDistribution = " + (toEeDistrOpt p.eeDistribution) + Nl +
+            shift + "    eeDistribution = " + (p.eeDistribution.toFSharpCode (fun e -> e.toFSharpCode)) + Nl +
             shift + "}" + Nl
 
 
@@ -180,7 +179,7 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
             shift + "    rateMultiplierDistr = " + (p.rateMultiplierDistr.toFSharpCode) + Nl +
-            shift + "    enEeDistribution = " + (toEeDistrOpt p.enEeDistribution) + Nl +
+            shift + "    enEeDistribution = " + (p.enEeDistribution.toFSharpCode (fun e -> e.toFSharpCode)) + Nl +
             shift + "}" + Nl
 
 
@@ -195,7 +194,7 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
             shift + "    rateMultiplierDistr = " + (p.rateMultiplierDistr.toFSharpCode) + Nl +
-            shift + "    acFwdEeDistribution = " + (toEeDistrOpt p.acFwdEeDistribution) + Nl +
+            shift + "    acFwdEeDistribution = " + (p.acFwdEeDistribution.toFSharpCode (fun e -> e.toFSharpCode)) + Nl +
             shift + "}" + Nl
 
 
@@ -204,7 +203,7 @@ module FSharpCodeExt =
 //        member p.toFSharpCode (shift : string) =
 //            shift + "{" + Nl +
 //            shift + "    rateMultiplierDistr = " + (p.rateMultiplierDistr.toFSharpCode) + Nl +
-//            shift + "    acBkwEeDistribution = " + (toEeDistrOpt p.acBkwEeDistribution) + Nl +
+//            shift + "    acBkwEeDistribution = " + (p.acBkwEeDistribution.toFSharpCode (fun e -> e.toFSharpCode)) + Nl +
 //            shift + "}" + Nl
 
 
@@ -222,7 +221,7 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    foodCreationRate = " + (doubleFSharpString p.foodCreationRate) + Nl +
+            shift + "    foodCreationRate = " + p.foodCreationRate.toFSharpCode + Nl +
             shift + "}" + Nl
 
 
@@ -231,7 +230,7 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    wasteRemovalRate = " + (doubleFSharpString p.wasteRemovalRate) + Nl +
+            shift + "    wasteRemovalRate = " + p.wasteRemovalRate.toFSharpCode + Nl +
             shift + "}" + Nl
 
 
@@ -240,7 +239,7 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    wasteRecyclingRate = " + (doubleFSharpString p.wasteRecyclingRate) + Nl +
+            shift + "    wasteRecyclingRate = " + p.wasteRecyclingRate.toFSharpCode + Nl +
             shift + "}" + Nl
 
 
@@ -250,8 +249,8 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
             shift + "    synthesisDistribution = " + p.synthesisDistribution.toFSharpCode + Nl +
-            shift + "    forwardScale = " + (doubleOptFSharpString p.forwardScale) + Nl +
-            shift + "    backwardScale = " + (doubleOptFSharpString p.backwardScale) + Nl +
+            shift + "    forwardScale = " + (p.forwardScale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
+            shift + "    backwardScale = " + (p.backwardScale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
             shift + "}" + Nl
 
 
@@ -269,8 +268,8 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
             shift + "    sugarSynthesisDistribution = " + p.sugarSynthesisDistribution.toFSharpCode + Nl +
-            shift + "    forwardScale = " + (doubleOptFSharpString p.forwardScale) + Nl +
-            shift + "    backwardScale = " + (doubleOptFSharpString p.backwardScale) + Nl +
+            shift + "    forwardScale = " + (p.forwardScale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
+            shift + "    backwardScale = " + (p.backwardScale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
             shift + "}" + Nl
 
 
@@ -307,8 +306,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    synthesisParam = " + Nl + (p.synthesisParam.toFSharpCode (increaseShiftTwice shift)) +
-            shift + "    catSynthRndEeParams = " + Nl + (p.catSynthRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    synthesisParam = " + Nl + (p.synthesisParam.toFSharpCode (shift + CodeShiftTwice)) +
+            shift + "    catSynthRndEeParams = " + Nl + (p.catSynthRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -317,8 +316,8 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             Nl +
             shift + "{" + Nl +
-            shift + "    catSynthParam = " + Nl + (p.catSynthParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    catSynthSimParam = " + Nl + (p.catSynthSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    catSynthParam = " + Nl + (p.catSynthParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    catSynthSimParam = " + Nl + (p.catSynthSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -360,8 +359,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    synthesisParam = " + Nl + (p.synthesisParam.toFSharpCode (increaseShiftTwice shift)) +
-            shift + "    enCatSynthRndEeParams = " + Nl + (p.enCatSynthRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    synthesisParam = " + Nl + (p.synthesisParam.toFSharpCode (shift + CodeShiftTwice)) +
+            shift + "    enCatSynthRndEeParams = " + Nl + (p.enCatSynthRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -370,8 +369,8 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             Nl +
             shift + "{" + Nl +
-            shift + "    enCatSynthParam = " + Nl + (p.enCatSynthParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    enCatSynthSimParam = " + Nl + (p.enCatSynthSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    enCatSynthParam = " + Nl + (p.enCatSynthParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    enCatSynthSimParam = " + Nl + (p.enCatSynthSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -380,8 +379,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    synthesisParam = " + Nl + (p.synthesisParam.toFSharpCode (increaseShiftTwice shift)) +
-            shift + "    acCatSynthRndEeParams = " + Nl + (p.acCatSynthRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    synthesisParam = " + Nl + (p.synthesisParam.toFSharpCode (shift + CodeShiftTwice)) +
+            shift + "    acCatSynthRndEeParams = " + Nl + (p.acCatSynthRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -390,8 +389,8 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             Nl +
             shift + "{" + Nl +
-            shift + "    acCatSynthParam = " + Nl + (p.acCatSynthParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    acCatSynthSimParam = " + Nl + (p.acCatSynthSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    acCatSynthParam = " + Nl + (p.acCatSynthParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    acCatSynthSimParam = " + Nl + (p.acCatSynthSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -419,8 +418,8 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
             shift + "    destructionDistribution = " + p.destructionDistribution.toFSharpCode + Nl +
-            shift + "    forwardScale = " + (doubleOptFSharpString p.forwardScale) + Nl +
-            shift + "    backwardScale = " + (doubleOptFSharpString p.backwardScale) + Nl +
+            shift + "    forwardScale = " + (p.forwardScale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
+            shift + "    backwardScale = " + (p.backwardScale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
             shift + "}" + Nl
 
 
@@ -437,8 +436,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    destructionParam = " + Nl + (p.destructionParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    catDestrRndEeParams = " + Nl + (p.catDestrRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    destructionParam = " + Nl + (p.destructionParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    catDestrRndEeParams = " + Nl + (p.catDestrRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -446,8 +445,8 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    catDestrParam = " + Nl + (p.catDestrParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    catDestrSimParam = " + Nl + (p.catDestrSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    catDestrParam = " + Nl + (p.catDestrParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    catDestrSimParam = " + Nl + (p.catDestrSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -465,8 +464,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    destructionParam = " + Nl + (p.destructionParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    enCatDestrRndEeParams = " + Nl + (p.enCatDestrRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    destructionParam = " + Nl + (p.destructionParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    enCatDestrRndEeParams = " + Nl + (p.enCatDestrRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -474,8 +473,8 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    enCatDestrParam = " + Nl + (p.enCatDestrParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    enCatDestrSimParam = " + Nl + (p.enCatDestrSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    enCatDestrParam = " + Nl + (p.enCatDestrParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    enCatDestrSimParam = " + Nl + (p.enCatDestrSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -484,8 +483,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    destructionParam = " + Nl + (p.destructionParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    acCatDestrRndEeParams = " + Nl + (p.acCatDestrRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    destructionParam = " + Nl + (p.destructionParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    acCatDestrRndEeParams = " + Nl + (p.acCatDestrRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -493,8 +492,8 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    acCatDestrParam = " + Nl + (p.acCatDestrParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    acCatDestrSimParam = " + Nl + (p.acCatDestrSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    acCatDestrParam = " + Nl + (p.acCatDestrParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    acCatDestrSimParam = " + Nl + (p.acCatDestrSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -522,7 +521,7 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
             shift + "    sedDirRateMultiplierDistr = " + p.sedDirRateMultiplierDistr.toFSharpCode + Nl +
-            shift + "    eeDistribution = " + (toEeDistrOpt p.eeDistribution) + Nl +
+            shift + "    eeDistribution = " + (p.eeDistribution.toFSharpCode (fun e -> e.toFSharpCode)) + Nl +
             shift + "}" + Nl
 
 
@@ -533,8 +532,8 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
             shift + "    sedDirDistribution = " + p.sedDirDistribution.toFSharpCode + Nl +
-            shift + "    forwardScale = " + (doubleOptFSharpString p.forwardScale) + Nl +
-            shift + "    sedDirRatesEeParam =" + Nl + (p.sedDirRatesEeParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    forwardScale = " + (p.forwardScale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
+            shift + "    sedDirRatesEeParam =" + Nl + (p.sedDirRatesEeParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -554,8 +553,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    sedDirParam =" + Nl + (p.sedDirParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    sedDirSimParam =" + Nl + (p.sedDirSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    sedDirParam =" + Nl + (p.sedDirParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    sedDirSimParam =" + Nl + (p.sedDirSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -574,7 +573,7 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
             shift + "    sedimentationAllDistribution = " + p.sedimentationAllDistribution.toFSharpCode + Nl +
-            shift + "    forwardScale = " + (doubleOptFSharpString p.forwardScale) + Nl +
+            shift + "    forwardScale = " + (p.forwardScale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
             shift + "}" + Nl
 
 
@@ -592,8 +591,8 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
             shift + "    ligationDistribution = " + p.ligationDistribution.toFSharpCode + Nl +
-            shift + "    forwardScale = " + (doubleOptFSharpString p.forwardScale) + Nl +
-            shift + "    backwardScale = " + (doubleOptFSharpString p.backwardScale) + Nl +
+            shift + "    forwardScale = " + (p.forwardScale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
+            shift + "    backwardScale = " + (p.backwardScale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
             shift + "}" + Nl
 
 
@@ -610,8 +609,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    ligationParam = " + Nl + (p.ligationParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    catLigRndEeParams = " + Nl + (p.catLigRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    ligationParam = " + Nl + (p.ligationParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    catLigRndEeParams = " + Nl + (p.catLigRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -619,8 +618,8 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    catLigParam = " + Nl + (p.catLigParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    catLigSimParam = " + Nl + (p.catLigSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    catLigParam = " + Nl + (p.catLigParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    catLigSimParam = " + Nl + (p.catLigSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -638,8 +637,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    ligationParam = " + Nl + (p.ligationParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    enCatLigRndEeParams = " + Nl + (p.enCatLigRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    ligationParam = " + Nl + (p.ligationParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    enCatLigRndEeParams = " + Nl + (p.enCatLigRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -647,8 +646,8 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    enCatLigParam = " + Nl + (p.enCatLigParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    enCatLigSimParam = " + Nl + (p.enCatLigSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    enCatLigParam = " + Nl + (p.enCatLigParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    enCatLigSimParam = " + Nl + (p.enCatLigSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -666,8 +665,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    ligationParam = " + Nl + (p.ligationParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    acFwdCatLigRndEeParams = " + Nl + (p.acFwdCatLigRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    ligationParam = " + Nl + (p.ligationParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    acFwdCatLigRndEeParams = " + Nl + (p.acFwdCatLigRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -675,8 +674,8 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    acFwdCatLigParam = " + Nl + (p.acFwdCatLigParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    acFwdCatLigSimParam = " + Nl + (p.acFwdCatLigSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    acFwdCatLigParam = " + Nl + (p.acFwdCatLigParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    acFwdCatLigSimParam = " + Nl + (p.acFwdCatLigSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -694,8 +693,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    ligationParam = " + Nl + (p.ligationParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    acBkwCatLigRndEeParams = " + Nl + (p.acBkwCatLigRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    ligationParam = " + Nl + (p.ligationParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    acBkwCatLigRndEeParams = " + Nl + (p.acBkwCatLigRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -703,8 +702,8 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    acBkwCatLigParam = " + Nl + (p.acBkwCatLigParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    acBkwCatLigSimParam = " + Nl + (p.acBkwCatLigSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    acBkwCatLigParam = " + Nl + (p.acBkwCatLigParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    acBkwCatLigSimParam = " + Nl + (p.acBkwCatLigSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -723,7 +722,7 @@ module FSharpCodeExt =
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
             shift + "    racemizationDistribution = " + p.racemizationDistribution.toFSharpCode + Nl +
-            shift + "    forwardScale = " + (doubleOptFSharpString p.forwardScale) + Nl +
+            shift + "    forwardScale = " + (p.forwardScale.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
             shift + "}" + Nl
 
 
@@ -740,8 +739,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    racemizationParam = " + Nl + (p.racemizationParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    catRacemRndEeParams = " + Nl + (p.catRacemRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    racemizationParam = " + Nl + (p.racemizationParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    catRacemRndEeParams = " + Nl + (p.catRacemRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -749,8 +748,8 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    catRacemParam = " + Nl + (p.catRacemParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    catRacemSimParam = " + Nl + (p.catRacemSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    catRacemParam = " + Nl + (p.catRacemParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    catRacemSimParam = " + Nl + (p.catRacemSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -768,8 +767,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    racemizationParam = " + Nl + (p.racemizationParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    enCatRacemRndEeParams = " + Nl + (p.enCatRacemRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    racemizationParam = " + Nl + (p.racemizationParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    enCatRacemRndEeParams = " + Nl + (p.enCatRacemRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -777,8 +776,8 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    enCatRacemParam = " + Nl + (p.enCatRacemParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    enCatRacemSimParam = " + Nl + (p.enCatRacemSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    enCatRacemParam = " + Nl + (p.enCatRacemParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    enCatRacemSimParam = " + Nl + (p.enCatRacemSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -796,8 +795,8 @@ module FSharpCodeExt =
 
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    racemizationParam = " + Nl + (p.racemizationParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    acCatRacemRndEeParams = " + Nl + (p.acCatRacemRndEeParams.toFSharpCode (increaseShiftTwice shift)) +
+            shift + "    racemizationParam = " + Nl + (p.racemizationParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    acCatRacemRndEeParams = " + Nl + (p.acCatRacemRndEeParams.toFSharpCode (shift + CodeShiftTwice)) +
             shift + "}" + Nl
 
 
@@ -805,8 +804,8 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    acCatRacemParam = " + Nl + (p.acCatRacemParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    acCatRacemSimParam = " + Nl + (p.acCatRacemSimParam.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    acCatRacemParam = " + Nl + (p.acCatRacemParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    acCatRacemSimParam = " + Nl + (p.acCatRacemSimParam.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
@@ -827,7 +826,7 @@ module FSharpCodeExt =
             | ActivationRndParam q ->
                 shift + "{" + Nl +
                 shift + "    activationDistribution = " + q.activationDistribution.toFSharpCode + Nl +
-                shift + "    eeDistribution = " + (toEeDistrOpt q.eeDistribution) + Nl +
+                shift + "    eeDistribution = " + (q.eeDistribution.toFSharpCode (fun e -> e.toFSharpCode)) + Nl +
                 shift + "}" + Nl +
                 shift + "|> ActivationRndParam" + Nl
 
@@ -868,18 +867,15 @@ module FSharpCodeExt =
 
         member rrmp.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    modelParam = " + Nl + (rrmp.modelParam.toFSharpCode (increaseShiftTwice shift) ) +
+            shift + "    modelParam = " + Nl + (rrmp.modelParam.toFSharpCode (shift + CodeShiftTwice) ) +
             shift + "    usage = " + rrmp.usage.ToString() + Nl +
             shift + "}" + Nl
 
 
-    let toParamFSharpCode (allParams : array<ReactionRateModelParamWithUsage>) (shift : string) =
-        allParams |> Array.map (fun e -> e.toFSharpCode shift) |> String.concat Nl
-
-
     type ReactionRateProviderParams
         with
-        member rrp.toParamFSharpCode (shift : string) = toParamFSharpCode (rrp.allParams() |> Array.ofList) shift
+        member rrp.toParamFSharpCode (shift : string) =
+            rrp.allParams() |> List.map (fun e -> e.toFSharpCode shift) |> String.concat Nl
 
 
     type ModelDataId
@@ -890,9 +886,7 @@ module FSharpCodeExt =
     type NumberOfAminoAcids
         with
         member p.toFSharpCode = "NumberOfAminoAcids" + "." + p.ToString()
-
-
-    let getAminoAcidsCode (n : NumberOfAminoAcids) = "AminoAcid.getAminoAcids " + n.toFSharpCode
+        member p.getAminoAcidsCode = "AminoAcid.getAminoAcids " + p.toFSharpCode
 
 
     type MaxPeptideLength
@@ -902,26 +896,21 @@ module FSharpCodeExt =
 
     type ClmDefaultValueId
         with
-        member p.toFSharpCode = "ClmDefaultValueId " + p.ToString()
+        member p.toFSharpCode = "ClmDefaultValueId " + p.describe
 
 
     type ModelInfo
         with
         member p.toFSharpCode (shift : string) =
-            let d =
-                match p.description with
-                | Some v -> $"Some \"{v}\""
-                | None -> "None"
-
             shift + "{" + Nl +
-            shift + "    versionNumber = " + "\"" + p.versionNumber + "\"" + Nl +
+            shift + "    versionNumber = " + p.versionNumber.toFSharpCode + Nl +
             shift + "    modelDataId = " + p.modelDataId.toFSharpCode + Nl +
             shift + "    numberOfSubstances = " + p.numberOfSubstances.toFSharpCode + Nl +
             shift + "    numberOfAminoAcids = " + p.numberOfAminoAcids.toFSharpCode + Nl +
             shift + "    maxPeptideLength = " + p.maxPeptideLength.toFSharpCode + Nl +
             shift + "    seedValue = " + p.seedValue.toFSharpCode + Nl +
             shift + "    clmDefaultValueId = " + p.clmDefaultValueId.toFSharpCode + Nl +
-            shift + "    description = " + d + Nl +
+            shift + "    description = " + (p.description.toLiteralFSharpCode (fun e -> e.toFSharpCode)) + Nl +
             shift + "}" + Nl
 
 
@@ -963,22 +952,22 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    sugSynthColl = " + p.sugSynthColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    catSynthColl = " + p.catSynthColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    enCatSynthColl = " + p.enCatSynthColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    acCatSynthColl = " + p.acCatSynthColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    catDestrColl = " + p.catDestrColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    enCatDestrColl = " + p.enCatDestrColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    acCatDestrColl = " + p.acCatDestrColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    catLigColl = " + p.catLigColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    enCatLigColl = " + p.enCatLigColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    acFwdCatLigColl = " + p.acFwdCatLigColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    acBkwCatLigColl = " + p.acBkwCatLigColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    catRacemColl = " + p.catRacemColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    enCatRacemColl = " + p.enCatRacemColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    acCatRacemColl = " + p.acCatRacemColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    sedDirColl = " + p.sedDirColl.toFSharpCode(increaseShiftTwice shift) + Nl +
-            shift + "    acColl = " + p.acColl.toFSharpCode(increaseShiftTwice shift) + Nl +
+            shift + "    sugSynthColl = " + p.sugSynthColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    catSynthColl = " + p.catSynthColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    enCatSynthColl = " + p.enCatSynthColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    acCatSynthColl = " + p.acCatSynthColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    catDestrColl = " + p.catDestrColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    enCatDestrColl = " + p.enCatDestrColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    acCatDestrColl = " + p.acCatDestrColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    catLigColl = " + p.catLigColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    enCatLigColl = " + p.enCatLigColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    acFwdCatLigColl = " + p.acFwdCatLigColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    acBkwCatLigColl = " + p.acBkwCatLigColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    catRacemColl = " + p.catRacemColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    enCatRacemColl = " + p.enCatRacemColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    acCatRacemColl = " + p.acCatRacemColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    sedDirColl = " + p.sedDirColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
+            shift + "    acColl = " + p.acColl.toFSharpCode(shift + CodeShiftTwice) + Nl +
             shift + "}" + Nl
 
 
@@ -991,37 +980,36 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    modelInfo =" + Nl + (p.modelInfo.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    modelInfo =" + Nl + (p.modelInfo.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "    allParams =" + Nl +
             shift + "        [|"+ Nl +
-            (toParamFSharpCode p.allParams (increaseShiftTwice shift |> increaseShift)) + Nl +
+            (p.allParams |> Array.map (fun e -> e.toFSharpCode (shift + CodeShiftTwice + CodeShift)) |> String.concat Nl) + Nl +
             shift + "        |]" + Nl +
-            shift + "    collisionData =" + Nl + (p.collisionData.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    collisionData =" + Nl + (p.collisionData.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "    dictionaryUpdateType = " + (p.dictionaryUpdateType.toFSharpCode) + Nl +
             shift + "}" + Nl
-
-
-    let toReactionsCode (a : list<ReactionName * int64>) (shift : string) =
-        a
-        |> List.map (fun (n, c) -> shift + "(" + n.ToString() + ", " + c.toFSharpCode + ")")
-        |> String.concat Nl
 
 
     type AllSubstData
         with
         member p.toFSharpCode (shift : string) =
-            let newShift = (increaseShiftTwice shift)
+            let newShift = shift + CodeShiftTwice
+
+            let toReactionsCode (a : list<ReactionName * int64>) =
+                a
+                |> List.map (fun (n, c) -> newShift + CodeShift + "(" + n.ToString() + ", " + c.toFSharpCode + ")")
+                |> String.concat Nl
 
             shift + "{" + Nl +
             shift + "    allSubst = " + "allSubst" + Nl +
             shift + "    allInd = " + "allInd" + Nl +
             shift + "    allRawReactions =" + Nl +
             newShift + "[" + Nl +
-            (toReactionsCode p.allRawReactions (increaseShift newShift)) + Nl +
+            (toReactionsCode p.allRawReactions) + Nl +
             newShift + "]" + Nl +
             shift + "    allReactions =" + Nl +
             newShift + "[" + Nl +
-            (toReactionsCode p.allReactions (increaseShift newShift)) + Nl +
+            (toReactionsCode p.allReactions) + Nl +
             newShift + "]" + Nl +
             shift + "}" + Nl
 
@@ -1030,12 +1018,12 @@ module FSharpCodeExt =
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    modelDataParams = " + Nl + (p.modelDataParams.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    allSubstData = " + Nl + (p.allSubstData.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    modelDataParams = " + Nl + (p.modelDataParams.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    allSubstData = " + Nl + (p.allSubstData.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl
 
 
-    type ModelDataFuncParams
+    type ModelDataFuncParams<'Total>
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
@@ -1044,10 +1032,10 @@ module FSharpCodeExt =
             shift + "    getDerivative = " + "update" + Nl +
             shift + "}" + Nl
 
-    type ModelDataParamsWithExtraData
+    type ModelDataParamsWithExtraData<'Total>
         with
         member p.toFSharpCode (shift : string) =
             shift + "{" + Nl +
-            shift + "    regularParams = " + Nl + (p.regularParams.toFSharpCode (increaseShiftTwice shift)) + Nl +
-            shift + "    funcParams = " + Nl + (p.funcParams.toFSharpCode (increaseShiftTwice shift)) + Nl +
+            shift + "    regularParams = " + Nl + (p.regularParams.toFSharpCode (shift + CodeShiftTwice)) + Nl +
+            shift + "    funcParams = " + Nl + (p.funcParams.toFSharpCode (shift + CodeShiftTwice)) + Nl +
             shift + "}" + Nl

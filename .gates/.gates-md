@@ -31,10 +31,8 @@ spec includes.
   (`silent_for_seconds`, else `.specrc` `gate_runner`: 1800 s, or 3600 s for a gate tagged `build`) must cover it.
   The estimates here are not measurements; raise a deadline to at least twice a measured run, never lower it as a mere
   estimate.
-- **`DbData` compiles against a live database.** Its SQLProvider type providers open
-  `Server=localhost;Database=clm705_01` at compile time, so every build that compiles `DbData` (the solution, and
-  `clm-test-build`) needs that database and a login for the account that runs the gate. A login failure in
-  `DbData/dbo/DatabaseTypesDbo.fs` is a host gap, not a code fault.
+- **No build needs a database; `clm-tests` does.** Its facts read `clm705_01` on the local SQL Server at run time, so
+  the account that runs that gate needs a login on it. A login failure there is a host gap, not a code fault.
 - **Every descriptor must parse as YAML.** Quote any `description:` that contains `": "`.
 
 ## When to add a new gate

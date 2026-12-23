@@ -2,6 +2,7 @@
 
 open System
 open Softellect.DistributedProcessing.Primitives.Common
+open ClmSys.ModelPrimitives
 //open ClmSys.GeneralPrimitives
 //open Primitives.GeneralPrimitives
 //open Primitives.SolverPrimitives
@@ -41,18 +42,18 @@ module SolverRunnerPrimitives =
 //
     type EeData =
         {
-            maxEe : double
-            maxAverageEe : double
-            maxWeightedAverageAbsEe : double
-            maxLastEe : double
+            maxEe : EnantiomericExcess
+            maxAverageEe : EnantiomericExcess
+            maxWeightedAverageAbsEe : EnantiomericExcess
+            maxLastEe : EnantiomericExcess
         }
 
         static member defaultValue =
             {
-                maxEe = 0.0
-                maxAverageEe = 0.0
-                maxWeightedAverageAbsEe = 0.0
-                maxLastEe = 0.0
+                maxEe = EnantiomericExcess.zero
+                maxAverageEe = EnantiomericExcess.zero
+                maxWeightedAverageAbsEe = EnantiomericExcess.zero
+                maxLastEe = EnantiomericExcess.zero
             }
 
 

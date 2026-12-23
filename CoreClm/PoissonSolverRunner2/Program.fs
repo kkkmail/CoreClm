@@ -4,9 +4,11 @@ open System.IO
 open FredholmSolver.Common
 open FredholmSolver.Solver
 open FredholmSolver.PoissonSolver2
+open Softellect.Sys
 open Softellect.Sys.ExitErrorCodes
 open Softellect.Sys.Hosting.ServiceHost
 open Softellect.Math.Primitives
+open Softellect.Math.Evolution
 open Softellect.DistributedProcessing.SolverRunner.Implementation
 open Softellect.DistributedProcessing.SolverRunner.Program
 open Softellect.DistributedProcessing.Primitives.Common
@@ -16,33 +18,46 @@ open Softellect.Sys.Primitives
 open Plotly.NET
 open FredholmSolver.EeInfIntModel2
 open Softellect.Analytics.Primitives
+open Primitives.ChartPrimitives
 open Analytics.ChartExt
 
 module Program =
 
-    /// Set it to true to generate the animation. This will slow down the solver.
-    let generateAnimation = true
+    // The union text: reports and logs carry it today.
+    type ProcessExitCode
+        with
+
+        member c.unionText : string = $"ProcessExitCode {c.value}"
 
 
-    let getEeData _ (c1 : ResultSliceData<PoissonChartData> list) (t : list<double>) =
+    /// Whether a run writes its frames and makes the animation out of them, which slows down the solver.
+    type AnimationOutput =
+        | CreateAnimation
+        | OmitAnimation
+
+
+    let animationOutput = CreateAnimation
+
+
+    let getEeData _ (c1 : ResultSliceData<PoissonChartData> list) (t : list<Scalar>) =
         let data =
             [
-                { dataLabel = "ee mean" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = Scalar t[j]; y = Scalar e.resultData.statData.eeStatData.mean } ) }
-                { dataLabel = "ee stdDev" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = Scalar t[j]; y = Scalar e.resultData.statData.eeStatData.stdDev } ) }
+                { dataLabel = "ee mean" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = t[j]; y = e.resultData.statData.eeStatData.mean } ) }
+                { dataLabel = "ee stdDev" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = t[j]; y = e.resultData.statData.eeStatData.stdDev } ) }
             ]
         Some data
 
 
-    let getInfData _ (c1 : ResultSliceData<PoissonChartData> list) (t : list<double>) =
+    let getInfData _ (c1 : ResultSliceData<PoissonChartData> list) (t : list<Scalar>) =
         let data =
             [
-                { dataLabel = "inf mean" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = Scalar t[j]; y = Scalar e.resultData.statData.infStatData.mean } ) }
-                { dataLabel = "inf stdDev" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = Scalar t[j]; y = Scalar e.resultData.statData.infStatData.stdDev } ) }
+                { dataLabel = "inf mean" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = t[j]; y = e.resultData.statData.infStatData.mean } ) }
+                { dataLabel = "inf stdDev" |> DataLabel; dataPoints = c1 |> List.mapi (fun j e -> { x = t[j]; y = e.resultData.statData.infStatData.stdDev } ) }
             ]
         Some data
 
 
-    let getGammaData (d : PoissonSolverData) _ _ =
+    let getGammaData (d : PoissonSolverData2) _ _ =
         let g = d.model.intModelParams.eeInfModelParams.gammaFuncValue
         let domain2D = d.model.domain2D
 
@@ -53,7 +68,7 @@ module Program =
             let dataPoints =
                 domain2D.d0.points.value
                 |> List.ofArray
-                |> List.map (fun a -> { x = a; y = Scalar ((g.gammaFunc domain2D).invoke domain2D a.value 0.0) })
+                |> List.map (fun a -> { x = a; y = (g.gammaFunc domain2D).invoke domain2D a Scalar.Zero })
 
             Logger.logTrace (fun () -> $"getGammaData - SphericalGamma, dataPoints: %A{dataPoints}")
             Some [ { dataLabel = "gamma" |> DataLabel; dataPoints = dataPoints }  ]
@@ -62,7 +77,7 @@ module Program =
             None
 
 
-    let getKaData (d : PoissonSolverData) _ _ =
+    let getKaData (d : PoissonSolverData2) _ _ =
         let k = d.model.intModelParams.eeInfModelParams.kernelParams.kaFuncValue
         let domain2D = d.model.domain2D
 
@@ -73,7 +88,7 @@ module Program =
             let dataPoints =
                 domain2D.d0.points.value
                 |> List.ofArray
-                |> List.map (fun a -> { x = a; y = Scalar ((k.kaFunc domain2D).invoke domain2D a.value 0.0) })
+                |> List.map (fun a -> { x = a; y = (k.kaFunc domain2D).invoke domain2D a Scalar.Zero })
 
             Logger.logTrace (fun () -> $"getKaData - SphericalKa, dataPoints: %A{dataPoints}")
             Some [ { dataLabel = "ka" |> DataLabel; dataPoints = dataPoints } ]
@@ -82,37 +97,37 @@ module Program =
             None
 
 
-    let getWolframCharts (d : PoissonSolverData) c =
+    let getWolframCharts (d : PoissonSolverData2) c =
         [
-            getWolframChart poissonSolverName d d.fullName c FileSuffix.EeSuffix getEeData
-            getWolframChart poissonSolverName d d.fullName c FileSuffix.InfSuffix getInfData
-            getWolframChart poissonSolverName d d.fullName c FileSuffix.GammaSuffix getGammaData
-            getWolframChart poissonSolverName d d.fullName c FileSuffix.KaSuffix getKaData
+            getWolframChart poissonSolver2Name d d.fullName c FileSuffix.EeSuffix getEeData
+            getWolframChart poissonSolver2Name d d.fullName c FileSuffix.InfSuffix getInfData
+            getWolframChart poissonSolver2Name d d.fullName c FileSuffix.GammaSuffix getGammaData
+            getWolframChart poissonSolver2Name d d.fullName c FileSuffix.KaSuffix getKaData
         ]
         |> List.choose id
 
 
-    let getHtmlCharts _ (d : PoissonSolverData) (c : list<ResultSliceData<PoissonChartData>>) =
+    let getHtmlCharts _ (d : PoissonSolverData2) (c : list<ResultSliceData<PoissonChartData>>) =
         let charts =
             match c |> List.tryHead with
             | Some _ ->
                 [|
-                    Chart.Line(c |> List.map (fun e -> e.t, d.norm * (double e.resultData.statData.invariant)), Name = "Invariant")
-                    Chart.Line(c |> List.map (fun e -> e.t, d.norm * (double e.resultData.statData.food)), Name = "Food")
-                    Chart.Line(c |> List.map (fun e -> e.t, d.norm * (double e.resultData.statData.waste)), Name = "Waste")
-                    Chart.Line(c |> List.map (fun e -> e.t, d.norm * (double e.resultData.statData.total)), Name = "Total")
+                    Chart.Line(c |> List.map (fun e -> e.t, d.norm.value * (double e.resultData.statData.invariant.value)), Name = "Invariant")
+                    Chart.Line(c |> List.map (fun e -> e.t, d.norm.value * (double e.resultData.statData.food.value)), Name = "Food")
+                    Chart.Line(c |> List.map (fun e -> e.t, d.norm.value * (double e.resultData.statData.waste.value)), Name = "Waste")
+                    Chart.Line(c |> List.map (fun e -> e.t, d.norm.value * (double e.resultData.statData.total.value)), Name = "Total")
                 |]
             | None -> [||]
 
         let chart = Chart.combine charts
 
         [
-            getHtmlChart (FileName $"{d.fullName}__subst") (toDescription "Heading" "Text") chart |> Some
+            getHtmlChart (FileName $"{d.fullName.filePrefix}subst") (toDescription (ChartHeading "Heading") (ChartText "Text")) chart |> Some
         ]
 
 
-    let getCharts (q : RunQueueId) (d : PoissonSolverData) (c : list<ResultSliceData<PoissonChartData>>) =
-        printfn $"getChart - q: '%A{q}', c.Length: '%A{c.Length}'."
+    let getCharts (q : RunQueueId) (d : PoissonSolverData2) (c : list<ResultSliceData<PoissonChartData>>) =
+        printfn $"getChart - q: '{q.unionText}', c.Length: '%A{c.Length}'."
 
         getHtmlCharts q d c
         @
@@ -121,32 +136,36 @@ module Program =
         |> Some
 
 
-    let getAnimation (d : PoissonSolverData) =
-        try
-            match outputAnimation d.model d.initialData with
-            | Ok o ->
-                if File.Exists(o.value) then
-                    {
-                        binaryContent = File.ReadAllBytes(o.value) |> FileByteContent
-                        fileName = o
-                    }
-                    |> BinaryResult
-                    |> Some
-                else None
-            | Error e ->
-                Logger.logCrit($"Error: %A{e}.")
-                None
+    type PoissonSolverData2
         with
-        | e ->
-            Logger.logCrit($"Exception: %A{e}.")
-            None
+
+        /// Makes the animation out of the frames of the run. None when there is no file to return.
+        member d.getAnimation () : CalculationResult option =
+            try
+                match outputAnimation d.model d.initialData with
+                | Ok o ->
+                    if File.Exists(o.value) then
+                        {
+                            binaryContent = File.ReadAllBytes(o.value) |> FileByteContent
+                            fileName = o
+                        }
+                        |> BinaryResult
+                        |> Some
+                    else None
+                | Error e ->
+                    Logger.logCrit($"Error: %A{e}.")
+                    None
+            with
+            | e ->
+                Logger.logCrit($"Exception: %A{e}.")
+                None
 
 
-    let getAllResults (q : RunQueueId) (d : PoissonSolverData) (c : list<ResultSliceData<PoissonChartData>>) =
+    let getAllResults (q : RunQueueId) (d : PoissonSolverData2) (c : list<ResultSliceData<PoissonChartData>>) =
         let a =
-            match generateAnimation with
-            | true -> getAnimation d
-            | false -> None
+            match animationOutput with
+            | CreateAnimation -> d.getAnimation ()
+            | OmitAnimation -> None
 
         let c = getCharts q d c
 
@@ -157,24 +176,24 @@ module Program =
         | None, None -> None
 
 
-    let generateDetailedResults (q : RunQueueId) (d : PoissonSolverData) (t : EvolutionTime) (x : SubstanceData) =
+    let generateDetailedResults (q : RunQueueId) (d : PoissonSolverData2) (t : EvolutionTime) (x : SubstanceData) =
         try
-            // Evolution time is effectively measured in ints.
-            let i = int t.value
+            let epoch = t.toEvolutionEpoch
+            let i = epoch.value
             let noOfEpochs = d.initialData.evolutionParam.noOfEpochs.value
-            let frameMod = d.initialData.evolutionParam.noOfFrames |> Option.bind (fun v ->  max (noOfEpochs / v) 1 |> Some)
+            let frameMod = d.initialData.evolutionParam.frameInterval |> Option.map _.value
             // let chartFrequency = if noOfEpochs <= d.initialData.evolutionParam.maxChartPoints then 1 else noOfEpochs / d.initialData.evolutionParam.maxChartPoints
-            Logger.logTrace (fun () -> $"generateDetailedResults - q: %A{q}, i: %A{i}, noOfEpochs: %A{noOfEpochs}, frameMod: %A{frameMod}.")
+            Logger.logTrace (fun () -> $"generateDetailedResults - q: {q.unionText}, i: %A{i}, noOfEpochs: %A{noOfEpochs}, frameMod: %A{frameMod}.")
 
             match frameMod with
             | Some v ->
                 if i % v = 0
                 then
-                    Logger.logTrace (fun () -> $"generateDetailedResults (outputting frame) - q: %A{q}, i: %A{i}, noOfEpochs: %A{noOfEpochs}, frameMod: %A{frameMod}.")
+                    Logger.logTrace (fun () -> $"generateDetailedResults (outputting frame) - q: {q.unionText}, i: %A{i}, noOfEpochs: %A{noOfEpochs}, frameMod: %A{frameMod}.")
                     // outputFrameData d.model d.initialData x i
-                    match generateAnimation with
-                    | true -> outputFramePngData d.model d.initialData x i
-                    | false -> ()
+                    match animationOutput with
+                    | CreateAnimation -> outputFramePngData d.model d.initialData x epoch
+                    | OmitAnimation -> ()
             | None -> ()
         with
         | e -> Logger.logCrit($"Exception: %A{e}.")
@@ -183,22 +202,23 @@ module Program =
         None
 
 
+    [<ElevationBoundary(nameof IoBoundary, "the process entry point: argv in, exit code out, per the .NET contract")>]
     [<EntryPoint>]
     let main (argv : string[]) : int =
         let commandLineArgs = CommandLineArgs argv
         let retVal : ProcessExitCode =
             try
-                let chartGenerator : ResultGenerator<PoissonSolverData, SubstanceData, PoissonChartData> =
+                let chartGenerator : ResultGenerator<PoissonSolverData2, SubstanceData, PoissonChartData> =
                     {
                         getResultData = fun d t x ->
-                            let chartMod = d.initialData.evolutionParam.noOfCharts |> Option.bind (fun v -> d.initialData.evolutionParam.noOfEpochs.value / v |> Some)
-                            getChartSliceData d.model d.initialData.evolutionParam.noOfEpochs chartMod x (int t.value)
+                            let chartMod = d.initialData.evolutionParam.chartInterval
+                            getChartSliceData2 d.model d.initialData.evolutionParam.noOfEpochs chartMod x t.toEvolutionEpoch
                         // generateResults = fun q d _ c -> getCharts q d c
                         generateResults = fun q d _ c -> getAllResults q d c
                         generateDetailedResults = generateDetailedResults
                     }
 
-                let solverProxy : SolverProxy<PoissonSolverData, PoissonProgressData, SubstanceData> =
+                let solverProxy : SolverProxy<PoissonSolverData2, PoissonProgressData, SubstanceData> =
                     {
                         getInitialData = _.getInitialData()
                         getProgressData = None
@@ -207,8 +227,8 @@ module Program =
                         getOptionalFolder = fun _ _ -> None
                     }
 
-                let getUserProxy (solverData : PoissonSolverData) : SolverRunnerUserProxy<PoissonSolverData, PoissonProgressData, SubstanceData, PoissonChartData> =
-                    let solverRunner = poissonSolverRunner solverData
+                let getUserProxy (solverData : PoissonSolverData2) : SolverRunnerUserProxy<PoissonSolverData2, PoissonProgressData, SubstanceData, PoissonChartData> =
+                    let solverRunner = solverData.solverRunner
 
                     {
                         solverRunner = solverRunner
@@ -218,12 +238,12 @@ module Program =
 
                 // Call solverRunnerMain<'D, 'P, 'X, 'C>
                 Logger.logInfo "Calling solverRunnerMain..."
-                solverRunnerMain<PoissonSolverData, PoissonProgressData, SubstanceData, PoissonChartData> poissonSolverId getUserProxy commandLineArgs
+                solverRunnerMain<PoissonSolverData2, PoissonProgressData, SubstanceData, PoissonChartData> poissonSolver2Id getUserProxy commandLineArgs
             with
             | e ->
                 Logger.logCrit($"Exception: %A{e}.")
                 ProcessExitCode CriticalError
 
-        Logger.logInfo $"Completion code: %A{retVal}."
+        Logger.logInfo $"Completion code: {retVal.unionText}."
         // Console.ReadLine() |> ignore
         retVal.value

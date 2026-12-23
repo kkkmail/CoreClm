@@ -1,6 +1,7 @@
 ﻿namespace FredholmSolver
 
 open System
+open Softellect.Sys
 open Softellect.Sys.Primitives
 open Softellect.Sys.Core
 open Softellect.Math.Primitives
@@ -11,7 +12,7 @@ open Softellect.Math.Evolution
 
 module Kernel =
 
-    let radius (a : double) (b : double) = sqrt (a * a + b * b)
+    let radius (a : Scalar) (b : Scalar) : Scalar = sqrt (a * a + b * b)
 
 
     /// Max value of the range in inf space.
@@ -19,7 +20,26 @@ module Kernel =
         | InfMaxValue of double
 
         member r.value = let (InfMaxValue v) = r in v
+
+        /// The value as the upper bound of the inf domain.
+        member r.toScalar : Scalar = Scalar r.value
+
         static member defaultValue = InfMaxValue 25.0
+
+
+    /// An integral over a domain, approximated on its grid, or the plain sum that stands for it in an integer model.
+    [<Struct>]
+    type IntegralValue =
+        | IntegralValue of double
+
+        member r.value = let (IntegralValue v) = r in v
+
+
+    type DomainIntervals
+        with
+
+        /// The union text, `DomainIntervals 100`: model names and reports carry it today, where the bare number was meant.
+        member d.unionText : string = $"DomainIntervals {d.value}"
 
 
     /// Describes a function domain suitable for integral approximation.
@@ -38,18 +58,19 @@ module Kernel =
         /// The width of the domain range as double.
         member d.rangeValue : double = d.domainRange.range.value
 
-        member private d.integralValue xSize (v : SparseValue<double>) =
-            match v.i = 0, v.i = xSize with
-            | true, false -> 0.5 * v.value1D
-            | false, true -> 0.5 * v.value1D
-            | _ -> v.value1D
-
         // member d.noOfIntervals : int = d.points.Length - 1
 
-        member d.integrateValues (v : SparseArray<double>) =
+        member d.integrateValues (v : SparseArray<double>) : IntegralValue =
             let len = d.noOfIntervals.value
-            let sum = v.value |> Array.map (fun e -> d.integralValue len e) |> Array.sum
-            sum * d.stepValue
+
+            let integralValue (v : SparseValue<double>) =
+                match v.i = 0, v.i = len with
+                | true, false -> 0.5 * v.value1D
+                | false, true -> 0.5 * v.value1D
+                | _ -> v.value1D
+
+            let sum = v.value |> Array.map integralValue |> Array.sum
+            sum * d.stepValue |> IntegralValue
 
         /// Number of points is (noOfIntervals + 1).
         static member create (noOfIntervals, minValue, maxValue) =
@@ -64,21 +85,41 @@ module Kernel =
         member d.eeDomain = d.d0
         member d.infDomain = d.d1
 
+        /// We want (2 / 3) of the domain range to scale to 1.0.
+        member d.twoThirdInfScale : double =
+            let one = (2.0 / 3.0) * d.infDomain.rangeValue
+            let scale = 1.0 / one
+            scale
+
         member private d.normalize v = v * d.eeDomain.stepValue * d.infDomain.stepValue
 
-        member private _.integralValue xSize ySize (v : SparseValue2D<double>) =
-            match v.i = 0, v.j = 0, v.i = xSize, v.j = ySize with
-            | true, true, false, false -> 0.25 * v.value2D
-            | true, false, false, true -> 0.25 * v.value2D
-            | false, true, true, false -> 0.25 * v.value2D
-            | false, false, true, true -> 0.25 * v.value2D
+        /// The integral of a, or of a times b when b is given. A voption: the kernel calls it for every grid cell.
+        member private d.integrateElements (a : SparseArray2D<double>) (b : LinearMatrix<double> voption) : IntegralValue =
+            let xSize = d.eeDomain.pointValues.Length - 1
+            let ySize = d.infDomain.pointValues.Length - 1
 
-            | true, false, false, false -> 0.5 * v.value2D
-            | false, true, false, false -> 0.5 * v.value2D
-            | false, false, true, false -> 0.5 * v.value2D
-            | false, false, false, true -> 0.5 * v.value2D
+            let integralValue (v : SparseValue2D<double>) =
+                match v.i = 0, v.j = 0, v.i = xSize, v.j = ySize with
+                | true, true, false, false -> 0.25 * v.value2D
+                | true, false, false, true -> 0.25 * v.value2D
+                | false, true, true, false -> 0.25 * v.value2D
+                | false, false, true, true -> 0.25 * v.value2D
 
-            | _ -> v.value2D
+                | true, false, false, false -> 0.5 * v.value2D
+                | false, true, false, false -> 0.5 * v.value2D
+                | false, false, true, false -> 0.5 * v.value2D
+                | false, false, false, true -> 0.5 * v.value2D
+
+                | _ -> v.value2D
+
+            let values =
+                match b with
+                | ValueSome m ->
+                    let bValue = m.getValue
+                    a.value |> Array.map (fun e -> (integralValue e) * (bValue e.i e.j))
+                | ValueNone -> a.value |> Array.map integralValue
+
+            values |> Array.sum |> d.normalize |> IntegralValue
 
         member private d.integrateValues (a : double[][])=
             let len1 = a.Length - 1
@@ -92,39 +133,25 @@ module Kernel =
             let retVal = (4.0 * sum - 2.0 * (edgeSum1 + edgeSum2 + edgeSum3 + edgeSum4) + cornerSum) / 4.0 |> d.normalize
             retVal
 
-        member d.integrateValues (a : SparseArray2D<double>) =
-            let len1 = d.eeDomain.pointValues.Length - 1
-            let len2 = d.infDomain.pointValues.Length - 1
-            let integralValue = d.integralValue len1 len2
-            let sum = a.value |> Array.map integralValue |> Array.sum
-            let retVal = sum |> d.normalize
-            retVal
-
-        member private d.integrateValues (a : SparseArray2D<double>, b : LinearMatrix<double>) =
-            let bValue = b.getValue
-            let len1 = d.eeDomain.pointValues.Length - 1
-            let len2 = d.infDomain.pointValues.Length - 1
-            let integralValue = d.integralValue len1 len2
-            let sum = a.value |> Array.map (fun e -> (integralValue e) * (bValue e.i e.j) ) |> Array.sum
-            let retVal = sum |> d.normalize
-            retVal
+        member d.integrateValues (a : SparseArray2D<double>) : IntegralValue = d.integrateElements a ValueNone
+        member private d.integrateValues (a : SparseArray2D<double>, b : LinearMatrix<double>) : IntegralValue = d.integrateElements a (ValueSome b)
 
         /// Calculates how many protocells are created for a given "point".
-        member private d.evolve(p : PoissonSingleSampler, multiplier : double, a : SparseArray2D<double>, b : Matrix<int64>) =
+        member private d.evolve(p : PoissonSingleSampler, multiplier : Scalar, a : SparseArray2D<double>, b : Matrix<int64>) : EventCount =
             let g (e : SparseValue2D<double>) =
                 let n = b.value[e.i][e.j]
 
                 if n <= 0L then 0L
                 else
-                    let lambda = (double n) * e.value2D * multiplier
+                    let lambda = (double n) * e.value2D * multiplier.value
                     let retVal = if lambda > 0.0 then p.nextPoisson lambda else 0L
                     retVal
 
             let sum = a.value |> Array.map g |> Array.sum
-            sum
+            EventCount sum
 
         /// Calculates how many protocells are created for a given "point".
-        member private d.evolve(p : PoissonSingleSampler, a : SparseArray2D<double>, b : LinearMatrix<int64>) =
+        member private d.evolve(p : PoissonSingleSampler, a : SparseArray2D<double>, b : LinearMatrix<int64>) : EventCount =
             let bValue = b.getValue
 
             let g (e : SparseValue2D<double>) =
@@ -137,11 +164,11 @@ module Kernel =
                     retVal
 
             let sum = a.value |> Array.map g |> Array.sum
-            sum
+            EventCount sum
 
-        member d.integrateValues (a : Matrix<double>) = d.integrateValues a.value
+        member d.integrateValues (a : Matrix<double>) : IntegralValue = d.integrateValues a.value |> IntegralValue
 
-        member d.integrateValues (a : LinearMatrix<double>) =
+        member d.integrateValues (a : LinearMatrix<double>) : IntegralValue =
             let len1 = a.d1 - 1
             let len2 = a.d2 - 1
             let r1 = a.d1Range
@@ -153,7 +180,7 @@ module Kernel =
             let edgeSum3 = r1 |> Array.map (fun i -> a.getValue i 0) |> Array.sum
             let edgeSum4 = r1 |> Array.map (fun i -> a.getValue i len2) |> Array.sum
             let cornerSum = (a.getValue 0 0) + (a.getValue len1 0) + (a.getValue 0 len2) + (a.getValue len1 len2)
-            let retVal = (4.0 * sum - 2.0 * (edgeSum1 + edgeSum2 + edgeSum3 + edgeSum4) + cornerSum) / 4.0 |> d.normalize
+            let retVal = (4.0 * sum - 2.0 * (edgeSum1 + edgeSum2 + edgeSum3 + edgeSum4) + cornerSum) / 4.0 |> d.normalize |> IntegralValue
             retVal
 
         // member private d.integrateValues (a : double[][]) = a |> Array.map (fun e -> e |> Array.sum) |> Array.sum |> d.normalize
@@ -172,8 +199,8 @@ module Kernel =
         //     let sum = a.d1Range |> Array.map (fun i -> a.d2Range |> Array.map (fun j -> a.getValue i j) |> Array.sum) |> Array.sum |> d.normalize
         //     sum
 
-        member d.integrateValues (a : SparseArray4D<double>, b : LinearMatrix<double>) =
-            a.value |> Array.map (fun v -> v |> Array.map (fun e -> d.integrateValues (e, b))) |> Matrix
+        member d.integrateValues (a : SparseArray4D<double>, b : LinearMatrix<double>) : Matrix<double> =
+            a.value |> Array.map (fun v -> v |> Array.map (fun e -> (d.integrateValues (e, b)).value)) |> Matrix
 
         // /// Calculates how many protocells are created.
         // member d.evolve (useParallel: bool, p : PoissonSampler, multiplier : double, a : SparseArray4D<double>, b : Matrix<int64>) =
@@ -188,30 +215,40 @@ module Kernel =
         //     else
         //         a.value |> Array.mapi evolveFunc |> Matrix
 
-        member d.evolve (useParallel: bool, p : PoissonSampler, multiplier : double, a : SparseArray4D<double>, b : Matrix<int64>) =
-            let mapi = if useParallel then Array.Parallel.mapi else Array.mapi
-            a.value |> mapi (fun i v -> v |> Array.map (fun e -> d.evolve (p.getSampler i, multiplier, e, b))) |> Matrix
+        member d.evolve (useParallel : EvolutionParallelism, p : PoissonSampler, multiplier : Scalar, a : SparseArray4D<double>, b : Matrix<int64>) : Matrix<int64> =
+            let mapi =
+                match useParallel with
+                | EvolveInParallel -> Array.Parallel.mapi
+                | EvolveSequentially -> Array.mapi
+
+            let evolveRow (i : int) (v : SparseArray2D<double>[]) =
+                let row = GridIndex i
+                v |> Array.map (fun e -> (d.evolve (p.getSampler row, multiplier, e, b)).value)
+
+            a.value |> mapi evolveRow |> Matrix
 
         // /// Calculates how many protocells are created.
         // member d.evolve (p : PoissonSampler, a : SparseArray4D<double>, b : LinearMatrix<int64>) =
         //     a.value |> Array.map (fun v -> v |> Array.map (fun e -> d.evolve (p, e, b))) |> Matrix
 
-        member d.integrateValues (a : SparseArray4D<double>) =
-            a.value |> Array.map (fun v -> v |> Array.map d.integrateValues) |> Matrix
+        member d.integrateValues (a : SparseArray4D<double>) : Matrix<double> =
+            a.value |> Array.map (fun v -> v |> Array.map (fun e -> (d.integrateValues e).value)) |> Matrix
 
-        member d.norm (a : LinearMatrix<double>) = d.integrateValues a
+        member d.norm (a : LinearMatrix<double>) : IntegralValue = d.integrateValues a
 
-        member d.mean (a : LinearMatrix<double>) =
-            let norm = d.norm a
+        /// x0 is the mean ee, x1 the mean inf.
+        member d.mean (a : LinearMatrix<double>) : Coord2D =
+            let norm = (d.norm a).value
 
             if norm > 0.0
             then
-                let mx = (d.integrateValues (d.eeDomain.doublePoints * a)) / norm
-                let my = (d.integrateValues (a * d.infDomain.doublePoints)) / norm
-                (mx, my)
-            else (0.0, 0.0)
+                let mx = (d.integrateValues (d.eeDomain.doublePoints * a)).value / norm
+                let my = (d.integrateValues (a * d.infDomain.doublePoints)).value / norm
+                { x0 = Scalar mx; x1 = Scalar my }
+            else Coord2D.Zero
 
-        member d.mean (a : Matrix<int64>) =
+        /// x0 is the mean ee, x1 the mean inf.
+        member d.mean (a : Matrix<int64>) : Coord2D =
             let norm = a.total()
             let b = a.convert double
 
@@ -219,31 +256,37 @@ module Kernel =
             then
                 let mx = (d.eeDomain.doublePoints * b).total() / (double norm)
                 let my = (b * d.infDomain.doublePoints).total() / (double norm)
-                (mx, my)
-            else (0.0, 0.0)
+                { x0 = Scalar mx; x1 = Scalar my }
+            else Coord2D.Zero
 
-        member d.stdDev (a : LinearMatrix<double>) =
-            let norm = d.norm a
+        /// x0 is the standard deviation in ee, x1 in inf.
+        member d.stdDev (a : LinearMatrix<double>) : Coord2D =
+            let norm = (d.norm a).value
 
             if norm > 0.0
             then
-                let mx, my = d.mean a
-                let m2x = (d.integrateValues (d.eeDomain.doublePoints * (d.eeDomain.doublePoints * a))) / norm
-                let m2y = (d.integrateValues ((a * d.infDomain.doublePoints) * d.infDomain.doublePoints)) / norm
-                (Math.Max(m2x - mx * mx, 0.0) |> Math.Sqrt, Math.Max(m2y - my * my, 0.0) |> Math.Sqrt)
-            else (0.0, 0.0)
+                let mean = d.mean a
+                let mx = mean.x0.value
+                let my = mean.x1.value
+                let m2x = (d.integrateValues (d.eeDomain.doublePoints * (d.eeDomain.doublePoints * a))).value / norm
+                let m2y = (d.integrateValues ((a * d.infDomain.doublePoints) * d.infDomain.doublePoints)).value / norm
+                { x0 = Math.Max(m2x - mx * mx, 0.0) |> Math.Sqrt |> Scalar; x1 = Math.Max(m2y - my * my, 0.0) |> Math.Sqrt |> Scalar }
+            else Coord2D.Zero
 
-        member d.stdDev (a : Matrix<int64>) =
+        /// x0 is the standard deviation in ee, x1 in inf.
+        member d.stdDev (a : Matrix<int64>) : Coord2D =
             let norm = a.total()
             let b = a.convert double
 
             if norm > 0L
             then
-                let mx, my = d.mean a
+                let mean = d.mean a
+                let mx = mean.x0.value
+                let my = mean.x1.value
                 let m2x = (d.eeDomain.doublePoints * (d.eeDomain.doublePoints * b)).total() / (double norm)
                 let m2y = ((b * d.infDomain.doublePoints) * d.infDomain.doublePoints).total() / (double norm)
-                (Math.Max(m2x - mx * mx, 0.0) |> Math.Sqrt, Math.Max(m2y - my * my, 0.0) |> Math.Sqrt)
-            else (0.0, 0.0)
+                { x0 = Math.Max(m2x - mx * mx, 0.0) |> Math.Sqrt |> Scalar; x1 = Math.Max(m2y - my * my, 0.0) |> Math.Sqrt |> Scalar }
+            else Coord2D.Zero
 
         // static member eeMinValue = -1.0
         // static member eeMaxValue = 1.0
@@ -253,7 +296,7 @@ module Kernel =
         static member defaultDomainRange =
             {
                 r0 = DomainRange.defaultValue
-                r1 = { minValue = Scalar 0.0; maxValue = Scalar InfMaxValue.defaultValue.value }
+                r1 = { minValue = Scalar 0.0; maxValue = InfMaxValue.defaultValue.toScalar }
             }
 
         static member defaultRanges =
@@ -279,45 +322,22 @@ module Kernel =
         member d.modelString =
             let a =
                 if d.eeDomain.noOfIntervals = d.infDomain.noOfIntervals
-                then $"d{d.eeDomain.noOfIntervals}"
-                else $"d{d.eeDomain.noOfIntervals}x{d.infDomain.noOfIntervals}"
+                then $"d{d.eeDomain.noOfIntervals.unionText}"
+                else $"d{d.eeDomain.noOfIntervals.unionText}x{d.infDomain.noOfIntervals.unionText}"
 
-            match toModelStringArray Domain2D.defaultRanges d.ranges with
-            | Some b -> $"{a}_{b}"
+            match ModelNamePart.tryCreate (Domain2D.defaultRanges, d.ranges) with
+            | Some b -> $"{a}_{b.value}"
             | None -> a
 
 
-    let factorial n = [ 1..n ] |> List.fold (*) 1
-
-
-    /// Uses: x1 = xScale * (x - x0) in Taylor expansion.
-    type TaylorApproximation =
+    /// 'Scale is the multiplier in front of the expansion: K0 in ka, Gamma0 in gamma.
+    type ScaledTaylorApproximation<'Scale> =
         {
-            x0 : double
-            xScale : double
-            coefficients : double[]
-        }
-
-        member ta.calculate x =
-            let x1 = ta.xScale * (x - ta.x0)
-
-            let retVal =
-                ta.coefficients
-                |> Array.mapi (fun i e -> (pown x1 i) * e / (factorial i |> double))
-                |> Array.sum
-
-            retVal
-
-        member ta.comparisonFactors = [| ta.x0; ta.xScale |]
-
-
-    type ScaledTaylorApproximation =
-        {
-            scale : double
+            scale : 'Scale
             taylorApproximation : TaylorApproximation
         }
 
-        member ta.comparisonFactors = Array.concat [| [| ta.scale |];  ta.taylorApproximation.comparisonFactors |]
+        member ta.comparisonFactors (scaleValue : 'Scale -> double) = Array.concat [| [| scaleValue ta.scale |];  ta.taylorApproximation.comparisonFactors |]
 
 
     /// Uses: x1 = xScale * (x - x0) and y1 = yScale * (y - y0) in Taylor expansion.
@@ -327,6 +347,7 @@ module Kernel =
     /// [| [|a00|]; [|a10; a01|]; [|a20; a11; a02|] |],
     /// where a20 is the coefficient of x^2, a11 of x * y, etc.
     /// Note that the binomial coefficient is not included in the coefficients.
+    [<NumericCarrier("the centre, the scales and the coefficients of the expansion")>]
     type TaylorApproximation2D =
         {
             x0 : double
@@ -362,31 +383,30 @@ module Kernel =
             tInf : TaylorApproximation
         }
 
+        /// The product of the two expansions.
+        member ta.calculate (a : double, b : double) : double =
+            let eeVal = ta.tEe.calculate a
+            let infVal = ta.tInf.calculate b
+            eeVal * infVal
 
-    type ScaledEeInfTaylorApproximation =
+
+    /// 'Scale is the multiplier in front of the expansions: K0 in ka, Gamma0 in gamma.
+    type ScaledEeInfTaylorApproximation<'Scale> =
         {
-            eeInfScale : double
+            eeInfScale : 'Scale
             tEeInf : EeInfTaylorApproximation
         }
 
         member ta.comparisonFactors = Array.concat [| ta.tEeInf.tEe.comparisonFactors;  ta.tEeInf.tInf.comparisonFactors |]
 
 
-    type ScaledEeInfTaylorApproximation2D =
+    type ScaledEeInfTaylorApproximation2D<'Scale> =
         {
-            eeInfScale : double
+            eeInfScale : 'Scale
             tEeInf2D : TaylorApproximation2D
         }
 
         member ta.comparisonFactors = ta.tEeInf2D.comparisonFactors
-
-
-    /// TODO kk:20231017 - Only scalar eps is supported for now.
-    /// Type to describe a function used to calculate eps in mutation probability calculations.
-    type EpsFunc =
-        | EpsFunc of (Domain -> double -> double)
-
-        member r.invoke = let (EpsFunc v) = r in v
 
 
     /// k0 multiplier in kA.
@@ -394,6 +414,9 @@ module Kernel =
         | K0 of double
 
         member r.value = let (K0 v) = r in v
+
+        /// The value of ka where it is k0 everywhere.
+        member r.toScalar : Scalar = Scalar r.value
         static member defaultIdentityValue = K0 1.0
         static member defaultValue = K0 0.1
         static member defaultSmallValue = K0 0.01
@@ -402,14 +425,14 @@ module Kernel =
 
     /// ka portion of the kernel.
     type KaFunc =
-        | KaFunc of (Domain2D -> double -> double -> double)
+        | KaFunc of (Domain2D -> Scalar -> Scalar -> Scalar)
 
         member r.invoke = let (KaFunc v) = r in v
 
 
     /// Decay function.
     type GammaFunc =
-        | GammaFunc of (Domain2D -> double -> double -> double)
+        | GammaFunc of (Domain2D -> Scalar -> Scalar -> Scalar)
 
         member r.invoke = let (GammaFunc v) = r in v
 
@@ -421,7 +444,15 @@ module Kernel =
         static member defaultValue = Eps0 0.01
         static member defaultNarrowValue = Eps0 0.005
         static member defaultWideValue = Eps0 0.02
-        member e.modelString = toModelString Eps0.defaultValue.value e.value |> bindPrefix "e"
+        member e.modelString : ModelNamePart option = ModelNamePart.tryCreate (Eps0.defaultValue.value, e.value) |> bindPrefix (ModelNamePart "e")
+
+
+    /// TODO kk:20231017 - Only scalar eps is supported for now.
+    /// Type to describe a function used to calculate eps in mutation probability calculations.
+    type EpsFunc =
+        | EpsFunc of (Domain -> Scalar -> Eps0)
+
+        member r.invoke = let (EpsFunc v) = r in v
 
 
     type EpsFuncValue =
@@ -429,68 +460,53 @@ module Kernel =
 
         member ef.epsFunc (_ : Domain) : EpsFunc =
             match ef with
-            | ScalarEps e -> EpsFunc (fun _ _ -> e.value)
+            | ScalarEps e -> EpsFunc (fun _ _ -> e)
 
         member ef.modelString =
             match ef with
-            | ScalarEps e -> e.modelString |> Option.defaultValue EmptyString
-
-    let separableFunc (v : EeInfTaylorApproximation) a b =
-        let eeVal = v.tEe.calculate a
-        let infVal = v.tInf.calculate b
-        eeVal * infVal
-
-
-    /// We want (2 / 3) of the domain range to scale to 1.0.
-    let twoThirdInfScale (d : Domain2D) =
-        let one = (2.0 / 3.0) * d.infDomain.rangeValue
-        let scale = 1.0 / one
-        scale
+            | ScalarEps e -> e.modelString |> Option.map _.value |> Option.defaultValue EmptyString
 
 
     type KaFuncValue =
-        | IdentityKa of double
-        | SeparableKa of ScaledEeInfTaylorApproximation
-        | SphericalKa of ScaledTaylorApproximation
+        | IdentityKa of K0
+        | SeparableKa of ScaledEeInfTaylorApproximation<K0>
+        | SphericalKa of ScaledTaylorApproximation<K0>
 
         member k.kaFunc (_ : Domain2D) : KaFunc =
             match k with
-            | IdentityKa v -> (fun _ _ _ -> v)
-            | SeparableKa v -> (fun _ a b -> v.eeInfScale * (separableFunc v.tEeInf a b))
-            | SphericalKa e -> fun _ a b -> e.scale * (e.taylorApproximation.calculate (radius a b))
-            |> KaFunc
+            | IdentityKa v -> KaFunc (fun _ _ _ -> v.toScalar)
+            | SeparableKa v -> KaFunc (fun _ a b -> Scalar (v.eeInfScale.value * (v.tEeInf.calculate (a.value, b.value))))
+            | SphericalKa e -> KaFunc (fun _ a b -> Scalar (e.scale.value * (e.taylorApproximation.calculate (radius a b).value)))
 
         /// Same as kaFunc but without k0.
         member k.kaFuncUnscaled (_ : Domain2D) : KaFunc =
             match k with
-            | IdentityKa _ -> (fun _ _ _ -> 1.0)
-            | SeparableKa v -> (fun _ a b -> separableFunc v.tEeInf a b)
-            | SphericalKa e -> fun _ a b -> e.taylorApproximation.calculate (radius a b)
-            |> KaFunc
+            | IdentityKa _ -> KaFunc (fun _ _ _ -> Scalar.One)
+            | SeparableKa v -> KaFunc (fun _ a b -> Scalar (v.tEeInf.calculate (a.value, b.value)))
+            | SphericalKa e -> KaFunc (fun _ a b -> Scalar (e.taylorApproximation.calculate (radius a b).value))
 
         /// k0 - effective y scale of ka.
-        member k.k0 =
+        member k.k0 : K0 =
             match k with
             | IdentityKa v -> v
             | SeparableKa v -> v.eeInfScale
             | SphericalKa e -> e.scale
-            |> K0
 
         /// Changes k0 value.
         member k.withK0 (k0 : K0) =
             match k with
-            | IdentityKa _ -> IdentityKa k0.value
-            | SeparableKa v -> SeparableKa { v with eeInfScale = k0.value }
-            | SphericalKa v -> SphericalKa { v with scale = k0.value }
+            | IdentityKa _ -> IdentityKa k0
+            | SeparableKa v -> SeparableKa { v with eeInfScale = k0 }
+            | SphericalKa v -> SphericalKa { v with scale = k0 }
 
         member k.comparisonFactors =
             match k with
             | IdentityKa _ -> [||]
             | SeparableKa v -> v.comparisonFactors
-            | SphericalKa v -> v.comparisonFactors
+            | SphericalKa v -> v.comparisonFactors _.value
 
         /// Default value is 1.0 on all domain.
-        static member defaultValue = IdentityKa 1.0
+        static member defaultValue = IdentityKa K0.defaultIdentityValue
 
         static member defaultQuadraticCoefficients = [| 1.0; 0.0; 1.0 |]
 
@@ -506,11 +522,11 @@ module Kernel =
             let tInf =
                 {
                     x0 = 0.0
-                    xScale = twoThirdInfScale d
+                    xScale = d.twoThirdInfScale
                     coefficients = KaFuncValue.defaultQuadraticCoefficients
                 }
 
-            SeparableKa { eeInfScale = K0.defaultValue.value; tEeInf = { tEe = tEe; tInf = tInf } }
+            SeparableKa { eeInfScale = K0.defaultValue; tEeInf = { tEe = tEe; tInf = tInf } }
 
         static member defaultSymmetricQuadraticValue (d : Domain2D) =
             let ta =
@@ -520,7 +536,7 @@ module Kernel =
                     coefficients = KaFuncValue.defaultQuadraticCoefficients
                 }
 
-            SphericalKa { scale = K0.defaultValue.value; taylorApproximation = ta }
+            SphericalKa { scale = K0.defaultValue; taylorApproximation = ta }
 
         /// Quadratic growth from (0, 0) point with a 0.01 linear growth in inf space.
         static member defaultQuadraticWithLinearInfValue (d : Domain2D) =
@@ -534,11 +550,11 @@ module Kernel =
             let tInf =
                 {
                     x0 = 0.0
-                    xScale = twoThirdInfScale d
+                    xScale = d.twoThirdInfScale
                     coefficients = [| 1.0; 0.01; 1.0 |]
                 }
 
-            SeparableKa { eeInfScale = K0.defaultValue.value; tEeInf = { tEe = tEe; tInf = tInf } }
+            SeparableKa { eeInfScale = K0.defaultValue; tEeInf = { tEe = tEe; tInf = tInf } }
 
         /// Quadratic growth from (0, 0) point with a 0.1 linear growth in inf space.
         static member defaultQuadraticWithLinearInfValueI1 (d : Domain2D) =
@@ -552,11 +568,11 @@ module Kernel =
             let tInf =
                 {
                     x0 = 0.0
-                    xScale = twoThirdInfScale d
+                    xScale = d.twoThirdInfScale
                     coefficients = [| 1.0; 0.1; 1.0 |]
                 }
 
-            SeparableKa { eeInfScale = K0.defaultValue.value; tEeInf = { tEe = tEe; tInf = tInf } }
+            SeparableKa { eeInfScale = K0.defaultValue; tEeInf = { tEe = tEe; tInf = tInf } }
 
         /// Quadratic growth from (0, 0) point with a 1.0 linear growth in inf space.
         static member defaultQuadraticWithLinearInfValueI10 (d : Domain2D) =
@@ -570,28 +586,28 @@ module Kernel =
             let tInf =
                 {
                     x0 = 0.0
-                    xScale = twoThirdInfScale d
+                    xScale = d.twoThirdInfScale
                     coefficients = [| 1.0; 1.0; 1.0 |]
                 }
 
-            SeparableKa { eeInfScale = K0.defaultValue.value; tEeInf = { tEe = tEe; tInf = tInf } }
+            SeparableKa { eeInfScale = K0.defaultValue; tEeInf = { tEe = tEe; tInf = tInf } }
 
         /// defaultQuadraticValue for a default Domain2D is the comparison value here.
         member k.modelString =
             match k with
-            | IdentityKa v -> $"kI{(toDoubleString v)}"
+            | IdentityKa v -> $"kI{(ModelNamePart.create v.value).value}"
             | SeparableKa v ->
-                let a = toModelString K0.defaultValue.value v.eeInfScale |> bindPrefix "k"
-                let b = toModelStringArray KaFuncValue.defaultQuadraticCoefficients v.tEeInf.tEe.coefficients |> bindPrefix "_"
-                let c = toModelStringArray KaFuncValue.defaultQuadraticCoefficients v.tEeInf.tInf.coefficients |> bindPrefix "i"
-                let d = toModelStringArray (KaFuncValue.defaultQuadraticValue Domain2D.defaultValue).comparisonFactors k.comparisonFactors |> bindPrefix "@"
-                let e = [| a; b; c; d |] |> Array.choose id |> joinStrings EmptyString
+                let a = ModelNamePart.tryCreate (K0.defaultValue.value, v.eeInfScale.value) |> bindPrefix (ModelNamePart "k")
+                let b = ModelNamePart.tryCreate (KaFuncValue.defaultQuadraticCoefficients, v.tEeInf.tEe.coefficients) |> bindPrefix (ModelNamePart "_")
+                let c = ModelNamePart.tryCreate (KaFuncValue.defaultQuadraticCoefficients, v.tEeInf.tInf.coefficients) |> bindPrefix (ModelNamePart "i")
+                let d = ModelNamePart.tryCreate ((KaFuncValue.defaultQuadraticValue Domain2D.defaultValue).comparisonFactors, k.comparisonFactors) |> bindPrefix (ModelNamePart "@")
+                let e = [| a; b; c; d |] |> Array.choose id |> Array.map _.value |> joinStrings EmptyString
                 e
             | SphericalKa v ->
-                let a = toModelString K0.defaultValue.value v.scale |> bindPrefix "k"
-                let b = toModelStringArray KaFuncValue.defaultQuadraticCoefficients v.taylorApproximation.coefficients |> bindPrefix "_"
-                let d = toModelStringArray (KaFuncValue.defaultQuadraticValue Domain2D.defaultValue).comparisonFactors k.comparisonFactors |> bindPrefix "@"
-                let e = [| a; b; d |] |> Array.choose id |> joinStrings EmptyString
+                let a = ModelNamePart.tryCreate (K0.defaultValue.value, v.scale.value) |> bindPrefix (ModelNamePart "k")
+                let b = ModelNamePart.tryCreate (KaFuncValue.defaultQuadraticCoefficients, v.taylorApproximation.coefficients) |> bindPrefix (ModelNamePart "_")
+                let d = ModelNamePart.tryCreate ((KaFuncValue.defaultQuadraticValue Domain2D.defaultValue).comparisonFactors, k.comparisonFactors) |> bindPrefix (ModelNamePart "@")
+                let e = [| a; b; d |] |> Array.choose id |> Array.map _.value |> joinStrings EmptyString
                 e
 
 
@@ -600,6 +616,9 @@ module Kernel =
         | Gamma0 of double
 
         member r.value = let (Gamma0 v) = r in v
+
+        /// The value of gamma where it is gamma0 everywhere.
+        member r.toScalar : Scalar = Scalar r.value
         static member defaultValue = Gamma0 0.01
 
 
@@ -615,44 +634,41 @@ module Kernel =
 
 
     type GammaFuncValue =
-        | ScalarGamma of double
-        | SeparableGamma of ScaledEeInfTaylorApproximation
-        | SphericalGamma of ScaledTaylorApproximation
+        | ScalarGamma of Gamma0
+        | SeparableGamma of ScaledEeInfTaylorApproximation<Gamma0>
+        | SphericalGamma of ScaledTaylorApproximation<Gamma0>
 
         member g.gammaFunc (_ : Domain2D) : GammaFunc =
             match g with
-            | ScalarGamma e -> (fun _ _ _ -> e)
-            | SeparableGamma e -> (fun _ a b -> e.eeInfScale * (separableFunc e.tEeInf a b))
-            | SphericalGamma e -> fun _ a b -> e.scale * (e.taylorApproximation.calculate (radius a b))
-            |> GammaFunc
+            | ScalarGamma e -> GammaFunc (fun _ _ _ -> e.toScalar)
+            | SeparableGamma e -> GammaFunc (fun _ a b -> Scalar (e.eeInfScale.value * (e.tEeInf.calculate (a.value, b.value))))
+            | SphericalGamma e -> GammaFunc (fun _ a b -> Scalar (e.scale.value * (e.taylorApproximation.calculate (radius a b).value)))
 
         member g.gammaFuncUnscaled (_ : Domain2D) : GammaFunc =
             match g with
-            | ScalarGamma _ -> (fun _ _ _ -> 1.0)
-            | SeparableGamma e -> (fun _ a b -> separableFunc e.tEeInf a b)
-            | SphericalGamma e -> fun _ a b -> e.taylorApproximation.calculate (radius a b)
-            |> GammaFunc
+            | ScalarGamma _ -> GammaFunc (fun _ _ _ -> Scalar.One)
+            | SeparableGamma e -> GammaFunc (fun _ a b -> Scalar (e.tEeInf.calculate (a.value, b.value)))
+            | SphericalGamma e -> GammaFunc (fun _ a b -> Scalar (e.taylorApproximation.calculate (radius a b).value))
 
-        member g.gamma0 =
+        member g.gamma0 : Gamma0 =
             match g with
             | ScalarGamma e -> e
             | SeparableGamma e -> e.eeInfScale
             | SphericalGamma e -> e.scale
-            |> Gamma0
 
         member g.comparisonFactors =
             match g with
             | ScalarGamma _ -> [||]
             | SeparableGamma v -> v.comparisonFactors
-            | SphericalGamma e -> e.comparisonFactors
+            | SphericalGamma e -> e.comparisonFactors _.value
 
         static member withGamma0 (gamma0 : Gamma0) (g : GammaFuncValue) =
             match g with
-            | ScalarGamma _ -> ScalarGamma gamma0.value
-            | SeparableGamma e -> SeparableGamma { e with eeInfScale = gamma0.value }
-            | SphericalGamma e -> SphericalGamma { e with scale = gamma0.value }
+            | ScalarGamma _ -> ScalarGamma gamma0
+            | SeparableGamma e -> SeparableGamma { e with eeInfScale = gamma0 }
+            | SphericalGamma e -> SphericalGamma { e with scale = gamma0 }
 
-        static member defaultValue = ScalarGamma Gamma0.defaultValue.value
+        static member defaultValue = ScalarGamma Gamma0.defaultValue
         static member defaultNonLinearEeCoefficients = [| 1.0; GlobalAsymmetryFactor.defaultValue.value |]
         static member defaultNonLinearInfCoefficients = [| 1.0; 0.0; 0.0; 0.0; 0.0; 0.0; 0.0; 0.0; 1000.0 |]
 
@@ -667,11 +683,11 @@ module Kernel =
             let tInf =
                 {
                     x0 = 0.0
-                    xScale = twoThirdInfScale d
+                    xScale = d.twoThirdInfScale
                     coefficients = GammaFuncValue.defaultNonLinearInfCoefficients
                 }
 
-            SeparableGamma { eeInfScale = Gamma0.defaultValue.value; tEeInf = { tEe = tEe; tInf = tInf } }
+            SeparableGamma { eeInfScale = Gamma0.defaultValue; tEeInf = { tEe = tEe; tInf = tInf } }
 
         static member defaultSymmetricNonLinearValue (d : Domain2D) =
             let ta =
@@ -679,11 +695,11 @@ module Kernel =
                     x0 = 0.0
 
                     // twoThirdInfScale assumes that the domain start from 0.0, which is not the case for spherical gamma.
-                    xScale = 2.0 * (twoThirdInfScale d)
+                    xScale = 2.0 * d.twoThirdInfScale
                     coefficients = GammaFuncValue.defaultNonLinearInfCoefficients
                 }
 
-            SphericalGamma { scale = Gamma0.defaultValue.value; taylorApproximation = ta }
+            SphericalGamma { scale = Gamma0.defaultValue; taylorApproximation = ta }
 
         static member withGlobalAsymmetryFactor (a : GlobalAsymmetryFactor) (g : GammaFuncValue) =
             match g with
@@ -693,26 +709,26 @@ module Kernel =
 
         member g.modelString =
             match g with
-            | ScalarGamma e -> $"gS{(toDoubleString e)}"
+            | ScalarGamma e -> $"gS{(ModelNamePart.create e.value).value}"
             | SeparableGamma e ->
-                let a = toModelString Gamma0.defaultValue.value e.eeInfScale |> bindPrefix "g"
-                let b = toModelStringArray GammaFuncValue.defaultNonLinearEeCoefficients e.tEeInf.tEe.coefficients |> bindPrefix "a"
-                let c = toModelStringArray GammaFuncValue.defaultNonLinearInfCoefficients e.tEeInf.tInf.coefficients |> bindPrefix "_"
-                let d = toModelStringArray (GammaFuncValue.defaultNonLinearValue Domain2D.defaultValue).comparisonFactors g.comparisonFactors |> bindPrefix "@"
-                let e = [| a; b; c; d |] |> Array.choose id |> joinStrings EmptyString
+                let a = ModelNamePart.tryCreate (Gamma0.defaultValue.value, e.eeInfScale.value) |> bindPrefix (ModelNamePart "g")
+                let b = ModelNamePart.tryCreate (GammaFuncValue.defaultNonLinearEeCoefficients, e.tEeInf.tEe.coefficients) |> bindPrefix (ModelNamePart "a")
+                let c = ModelNamePart.tryCreate (GammaFuncValue.defaultNonLinearInfCoefficients, e.tEeInf.tInf.coefficients) |> bindPrefix (ModelNamePart "_")
+                let d = ModelNamePart.tryCreate ((GammaFuncValue.defaultNonLinearValue Domain2D.defaultValue).comparisonFactors, g.comparisonFactors) |> bindPrefix (ModelNamePart "@")
+                let e = [| a; b; c; d |] |> Array.choose id |> Array.map _.value |> joinStrings EmptyString
                 e.Replace("-", "") // We don't care about the sign as the only negative coefficient is asymmetry factor (due to historical reasons).
             | SphericalGamma e ->
-                let a = toModelString Gamma0.defaultValue.value e.scale |> bindPrefix "g"
-                let c = toModelStringArray GammaFuncValue.defaultNonLinearInfCoefficients e.taylorApproximation.coefficients |> bindPrefix "_"
-                let d = toModelStringArray (GammaFuncValue.defaultNonLinearValue Domain2D.defaultValue).comparisonFactors g.comparisonFactors |> bindPrefix "@"
-                let e = [| a; c; d |] |> Array.choose id |> joinStrings EmptyString
+                let a = ModelNamePart.tryCreate (Gamma0.defaultValue.value, e.scale.value) |> bindPrefix (ModelNamePart "g")
+                let c = ModelNamePart.tryCreate (GammaFuncValue.defaultNonLinearInfCoefficients, e.taylorApproximation.coefficients) |> bindPrefix (ModelNamePart "_")
+                let d = ModelNamePart.tryCreate ((GammaFuncValue.defaultNonLinearValue Domain2D.defaultValue).comparisonFactors, g.comparisonFactors) |> bindPrefix (ModelNamePart "@")
+                let e = [| a; c; d |] |> Array.choose id |> Array.map _.value |> joinStrings EmptyString
                 e.Replace("-", "") // We don't care about the sign as the only negative coefficient is asymmetry factor (due to historical reasons).
 
 
     type MutationProbabilityParams =
         {
             domainParams : DomainParams
-            zeroThreshold : ZeroThreshold
+            zeroThreshold : SparseZeroThreshold
             epsFuncValue : EpsFuncValue
         }
 
@@ -732,16 +748,16 @@ module Kernel =
                 let domain = data.domainParams.domain()
                 let mean = domain.pointValues[i]
                 let ef = data.epsFuncValue.epsFunc domain
-                let epsFunc x = (ef.invoke domain x) * domain.rangeValue / 2.0
-                let f x : double = exp (- pown ((x - mean) / (epsFunc x)) 2)
-                let values = domain.pointValues |> Array.map f |> SparseArray<double>.create data.zeroThreshold
-                let norm = domain.integrateValues values
+                let epsFunc x = (ef.invoke domain x).value * domain.rangeValue / 2.0
+                let f (x : Scalar) : double = exp (- pown ((x.value - mean) / (epsFunc x)) 2)
+                let values = domain.points.value |> Array.map f |> SparseArray<double>.create data.zeroThreshold
+                let norm = (domain.integrateValues values).value
                 let p = values.value |> Array.map (fun v -> { v with value1D = v.value1D / norm }) |> SparseArray.SparseArray |> MutationProbability
                 p
             | DiscreteEvolution ->
                 let domain = data.domainParams.domain()
                 let ef = data.epsFuncValue.epsFunc domain
-                let epsFunc (i1 : int) = (ef.invoke domain domain.pointValues[i1]) * ( double domain.pointValues.Length) / 2.0
+                let epsFunc (i1 : int) = (ef.invoke domain domain.points.value[i1]).value * ( double domain.pointValues.Length) / 2.0
                 let f (i1 : int) : double = exp (- pown ((double (i1 - i)) / (epsFunc i1)) 2)
                 let values = domain.pointValues |> Array.mapi (fun i1 _ -> f i1) |> SparseArray<double>.create data.zeroThreshold
                 let norm = values.total()
@@ -796,7 +812,7 @@ module Kernel =
             let x1y1_xy = eeMu |> Array.mapi (fun i _ -> infMu |> Array.mapi (fun j _ -> MutationProbability2D.create e data i j))
 
             let xy_x1y1_Map =
-                [| for i in 0..(eeMu.Length - 1) -> [| for j in 0..(infMu.Length - 1) -> SparseValue4D.createArray i j (x1y1_xy[i][j]) |] |]
+                [| for i in 0..(eeMu.Length - 1) -> [| for j in 0..(infMu.Length - 1) -> SparseValue4D.createArray (GridIndex i) (GridIndex j) (x1y1_xy[i][j]) |] |]
                 |> Array.concat
                 |> Array.concat
                 |> Array.groupBy (fun e -> e.i1, e.j1)
@@ -817,7 +833,7 @@ module Kernel =
         {
             domainIntervals : DomainIntervals
             eeInfDomainRange : DomainRange2D
-            zeroThreshold : ZeroThreshold
+            zeroThreshold : SparseZeroThreshold
             epsEeFuncValue : EpsFuncValue
             epsInfFuncValue : EpsFuncValue
             kaFuncValue : KaFuncValue
@@ -840,13 +856,13 @@ module Kernel =
                 eeMutationProbabilityParams =
                     {
                         domainParams = kp.eeDomainParams
-                        zeroThreshold = ZeroThreshold.defaultValue
+                        zeroThreshold = SparseZeroThreshold.defaultValue
                         epsFuncValue = kp.epsEeFuncValue
                     }
                 infMutationProbabilityParams =
                     {
                         domainParams = kp.infDomainParams
-                        zeroThreshold = ZeroThreshold.defaultValue
+                        zeroThreshold = SparseZeroThreshold.defaultValue
                         epsFuncValue = kp.epsInfFuncValue
                     }
             }
@@ -859,12 +875,12 @@ module Kernel =
                 eeInfDomainRange =
                     {
                         r0 = DomainRange.defaultValue
-                        r1 = { minValue = Scalar 0.0; maxValue = Scalar InfMaxValue.defaultValue.value }
+                        r1 = { minValue = Scalar 0.0; maxValue = InfMaxValue.defaultValue.toScalar }
                     }
-                zeroThreshold = ZeroThreshold.defaultValue
+                zeroThreshold = SparseZeroThreshold.defaultValue
                 epsEeFuncValue = EpsFuncValue.ScalarEps Eps0.defaultValue
                 epsInfFuncValue = EpsFuncValue.ScalarEps Eps0.defaultValue
-                kaFuncValue = KaFuncValue.IdentityKa 1.0
+                kaFuncValue = KaFuncValue.IdentityKa K0.defaultIdentityValue
             }
 
         /// Same as above but with quadratic ka.
@@ -876,10 +892,10 @@ module Kernel =
             {
                 domainIntervals = DomainIntervals.defaultValue
                 eeInfDomainRange = DomainRange2D.defaultValue
-                zeroThreshold = ZeroThreshold.defaultValue
+                zeroThreshold = SparseZeroThreshold.defaultValue
                 epsEeFuncValue = EpsFuncValue.ScalarEps Eps0.defaultValue
                 epsInfFuncValue = EpsFuncValue.ScalarEps Eps0.defaultValue
-                kaFuncValue = KaFuncValue.IdentityKa 1.0
+                kaFuncValue = KaFuncValue.IdentityKa K0.defaultIdentityValue
             }
 
         /// Same as above but with quadratic ka.
@@ -928,7 +944,7 @@ module Kernel =
 
         /// Calculates how many protocells are created.
         /// The multiplier carries the value in front of the integral (f^n).
-        member k.evolve (useParallel : bool) (p : PoissonSampler) (multiplier : double) (u : Matrix<int64>) =
+        member k.evolve (useParallel : EvolutionParallelism) (p : PoissonSampler) (multiplier : Scalar) (u : Matrix<int64>) : Matrix<int64> =
             let v = k.domain2D.evolve (useParallel, p, multiplier, k.kernel.value, u)
             v
 
@@ -956,8 +972,8 @@ module Kernel =
             let kaFunc = p.kaFuncValue.kaFunc domain2D
 
             let ka =
-                domain2D.eeDomain.pointValues
-                |> Array.map (fun x -> domain2D.infDomain.pointValues |> Array.map (fun y -> kaFunc.invoke domain2D x y))
+                domain2D.eeDomain.points.value
+                |> Array.map (fun x -> domain2D.infDomain.points.value |> Array.map (fun y -> (kaFunc.invoke domain2D x y).value))
                 |> Matrix
 
             let kernel = mp4.xy_x1y1 * ka |> Kernel
@@ -989,8 +1005,8 @@ module Kernel =
 
         static member create (d : Domain2D) (g : GammaFuncValue) : Gamma =
             let gamma =
-                d.eeDomain.pointValues
-                |> Array.map (fun a -> d.infDomain.pointValues |> Array.map (fun b -> (g.gammaFunc d).invoke d a b))
+                d.eeDomain.points.value
+                |> Array.map (fun a -> d.infDomain.points.value |> Array.map (fun b -> ((g.gammaFunc d).invoke d a b).value))
                 |> Matrix
                 |> Gamma
 
@@ -1001,17 +1017,41 @@ module Kernel =
         with
 
         member w.modelString =
-            toModelString RecyclingRate.defaultValue.value w.value
-            |> bindPrefix "w"
+            ModelNamePart.tryCreate (RecyclingRate.defaultValue.value, w.value)
+            |> bindPrefix (ModelNamePart "w")
+            |> Option.map _.value
             |> Option.defaultValue EmptyString
 
         /// Calculates how much waste is recycled.
-        member r.evolve (p : PoissonSingleSampler) w =
-            if w <= 0L then 0L
+        member r.evolve (p : PoissonSingleSampler) (WasteData w) : WasteData =
+            if w <= 0L then WasteData 0L
             else
                 let lambda = r.value * (double w)
                 let retVal = p.nextPoisson lambda
-                min retVal w // Cannot recycle more than we have.
+                min retVal w |> WasteData // Cannot recycle more than we have.
+
+
+    /// Human-readable name of a model. The files of its run are named after it.
+    type ModelName =
+        | ModelName of string
+
+        member this.value = let (ModelName v) = this in v
+
+        /// What the name of every file of the run starts with.
+        member this.filePrefix : string = $"{this.value}__"
+
+        static member emptyName = ModelName EmptyString
+
+
+    /// The parameters of a model as toOutputString prints them, for the descr of a Wolfram text.
+    type ParameterDump =
+        | ParameterDump of string
+
+        member this.value = let (ParameterDump v) = this in v
+
+        /// extractScriptName of Math/odePackChartSupport.m finds the name of the run by `name = "`, so no case name may stand there.
+        member this.withPlainName (n : ModelName) : ParameterDump =
+            this.value.Replace($"name = {nameof(ModelName)} \"{n.value}\"", $"name = \"{n.value}\"") |> ParameterDump
 
 
     /// Common parameters between differential and Poisson based models.
@@ -1021,7 +1061,7 @@ module Kernel =
             gammaFuncValue : GammaFuncValue
             numberOfMolecules : NumberOfMolecules
             recyclingRate : RecyclingRate
-            name : string
+            name : ModelName
         }
 
         member mp.modelString =
@@ -1043,7 +1083,7 @@ module Kernel =
                 gammaFuncValue = GammaFuncValue.defaultValue
                 numberOfMolecules = NumberOfMolecules.defaultValue
                 recyclingRate = RecyclingRate.defaultValue
-                name = EmptyString
+                name = ModelName.emptyName
             }
 
         static member defaultSymmetricValue =
@@ -1052,7 +1092,7 @@ module Kernel =
                 gammaFuncValue = GammaFuncValue.defaultValue
                 numberOfMolecules = NumberOfMolecules.defaultValue
                 recyclingRate = RecyclingRate.defaultValue
-                name = EmptyString
+                name = ModelName.emptyName
             }
 
         /// Default value with quadratic kernel and non-linear gamma.
@@ -1079,5 +1119,5 @@ module Kernel =
         static member withEps0 eps0 p = { p with kernelParams = p.kernelParams |> KernelParams.withEps0 eps0 }
         static member withGamma0 gamma0 p = { p with gammaFuncValue = p.gammaFuncValue |> GammaFuncValue.withGamma0 gamma0 }
         static member withDomainIntervals d p = { p with kernelParams = p.kernelParams |> KernelParams.withDomainIntervals d }
-        static member withInfMaxValue (InfMaxValue infMaxValue) p = { p with kernelParams.eeInfDomainRange.r1.maxValue = Scalar infMaxValue }
+        static member withInfMaxValue (infMaxValue : InfMaxValue) p = { p with kernelParams.eeInfDomainRange.r1.maxValue = infMaxValue.toScalar }
         static member withGlobalAsymmetryFactor a p = { p with gammaFuncValue = p.gammaFuncValue |> GammaFuncValue.withGlobalAsymmetryFactor a }

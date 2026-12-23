@@ -2,6 +2,7 @@
 
 open System
 open FSharp.Collections
+open Softellect.Sys
 open Primitives.VersionInfo
 //open Primitives.GeneralData
 open ClmSys.ContGenPrimitives
@@ -9,6 +10,7 @@ open ClmSys.ContGenPrimitives
 open Clm.Substances
 open Clm.ReactionTypes
 open ClmSys.ModelData
+open ClmSys.ModelPrimitives
 open Clm.ReactionRates
 open ClmSys.SolverRunnerPrimitives
 //open Primitives.GeneralPrimitives
@@ -19,13 +21,13 @@ open Softellect.DistributedProcessing.Primitives.Common
 module ModelParams =
 
     [<Literal>]
-    let DefaultRootFolder = DefaultRootDrive + @":\" + ContGenBaseName + @"\Clm\"
+    let DefaultClmRootFolder = DefaultRootDrive + @":\" + ContGenBaseName + @"\Clm\"
 
     [<Literal>]
-    let DefaultResultLocationFolder = DefaultRootFolder + "Results"
+    let DefaultResultLocationFolder = DefaultClmRootFolder + "Results"
 
     [<Literal>]
-    let DefaultFileStorageFolder = DefaultRootFolder + "FileStorage"
+    let DefaultFileStorageFolder = DefaultClmRootFolder + "FileStorage"
 
     [<Literal>]
     let ModelDataFolder = __SOURCE_DIRECTORY__ + @"\..\Model\"
@@ -34,9 +36,14 @@ module ModelParams =
     let DefaultModelDataFile = "ModelCode"
 
 
-    let toModelName (n : Guid) = n.ToString()
+    type ModelDataId
+        with
+
+        /// The name charts and their files give the model.
+        member this.modelName : string = this.value.ToString()
 
 
+    [<ElevationBoundary(nameof ContractBoundary, Distributions.GeneratedModelSource)>]
     type ModelInfo =
         {
             versionNumber : string
@@ -49,6 +56,9 @@ module ModelParams =
             description : string option
         }
 
+        member info.substanceCount() : NumberOfSubstances = NumberOfSubstances info.numberOfSubstances
+
+
     type ModelDataParams =
         {
             modelInfo : ModelInfo
@@ -58,13 +68,30 @@ module ModelParams =
         }
 
 
+    [<ElevationBoundary(nameof ContractBoundary, Distributions.GeneratedModelSource)>]
     type AllSubstData =
         {
             allSubst : list<Substance>
-            allInd : Map<Substance, int>
+            allInd : SubstanceMap
             allRawReactions : list<ReactionName * int64>
             allReactions : list<ReactionName * int64>
         }
+
+        member d.rawReactionCounts() : list<ReactionName * ReactionCount> = d.allRawReactions |> List.map (fun (n, c) -> n, ReactionCount c)
+        member d.reactionCounts() : list<ReactionName * ReactionCount> = d.allReactions |> List.map (fun (n, c) -> n, ReactionCount c)
+
+        static member create
+            (allSubst : list<Substance>)
+            (allInd : SubstanceMap)
+            (rawReactions : list<ReactionName * ReactionCount>)
+            (reactions : list<ReactionName * ReactionCount>)
+            : AllSubstData =
+            {
+                allSubst = allSubst
+                allInd = allInd
+                allRawReactions = rawReactions |> List.map (fun (n, c) -> n, c.value)
+                allReactions = reactions |> List.map (fun (n, c) -> n, c.value)
+            }
 
 
     type BinaryInfo =
@@ -74,10 +101,10 @@ module ModelParams =
             allSubstData : AllSubstData
         }
 
-        member info.getTotals x =
+        member info.getTotals (x : SubstanceAmounts) : list<ChiralTotal> =
             getTotalsValue info.allSubstData.allInd info.allSubstData.allSubst info.aminoAcids x
 
-        member info.getTotalSubst x =
+        member info.getTotalSubst (x : SubstanceAmounts) : SubstanceAmount =
             getTotalSubstValue info.allSubstData.allInd info.allSubstData.allSubst x
 
 
@@ -88,18 +115,31 @@ module ModelParams =
         }
 
 
-    type ModelDataFuncParams =
+    /// 'Total is what getTotals answers for one amino acid: ChiralTotal, or the pair of plain numbers of the generated source.
+    [<ElevationBoundary(nameof ContractBoundary, "the functions of the generated model source, which the operator keeps out of the elevation rules, take and answer plain arrays")>]
+    type ModelDataFuncParams<'Total> =
         {
-            getTotals : array<double> -> array<double * double>
+            getTotals : array<double> -> array<'Total>
             getTotalSubst : array<double> -> double
             getDerivative : array<double> -> array<double>
         }
 
+        static member create
+            (getTotals : SubstanceAmounts -> array<'Total>)
+            (getTotalSubst : SubstanceAmounts -> SubstanceAmount)
+            (getDerivative : SubstanceAmounts -> SubstanceDerivatives)
+            : ModelDataFuncParams<'Total> =
+            {
+                getTotals = fun x -> x |> SubstanceAmounts |> getTotals
+                getTotalSubst = fun x -> (x |> SubstanceAmounts |> getTotalSubst).value
+                getDerivative = fun x -> (x |> SubstanceAmounts |> getDerivative).value
+            }
 
-    type ModelDataParamsWithExtraData =
+
+    type ModelDataParamsWithExtraData<'Total> =
         {
             regularParams : ModelDataRegularParams
-            funcParams : ModelDataFuncParams
+            funcParams : ModelDataFuncParams<'Total>
         }
 
         member info.binaryInfo =
@@ -114,18 +154,24 @@ module ModelParams =
         {
             clmDefaultValueId : ClmDefaultValueId
             defaultRateParams : ReactionRateProviderParams
-            description : string option
+            description : ModelDescription option
         }
 
 
     /// Updates description with a given one if there none available at the source.
-    let private tryUpdateDescription d e =
+    let private tryUpdateDescription (d : ModelDescription) (e : ClmDefaultValue) : ClmDefaultValue =
         match e.description with
         | Some _ -> e
         | None -> { e with description = Some d }
 
 
-    let updateDescription d lst = lst |> List.map (tryUpdateDescription d)
+    let updateDescription (d : ModelDescription) (lst : list<ClmDefaultValue>) : list<ClmDefaultValue> = lst |> List.map (tryUpdateDescription d)
+
+
+    /// Whether a solver runner is started on this machine or on a worker node.
+    type SolverRunnerLocation =
+        | LocalSolverRunner
+        | RemoteSolverRunner
 
 
     /// Additional information needed to produce command line params for solver runner.
@@ -134,30 +180,37 @@ module ModelParams =
             modelDataId : ModelDataId
             workerNodeId : WorkerNodeId
             minUsefulEe : MinUsefulEe
-            remote : bool
-            noOfProgressPoints : int
+            remote : SolverRunnerLocation
+            noOfProgressPoints : NoOfProgressPoints
         }
 
 
     /// Parameters, which come from ClmTask & related data.
     type ModelCommandLineParam =
         {
-            tEnd : decimal
-            y0 : decimal
-            useAbundant : bool
+            tEnd : EvolutionTime
+            y0 : InitialConcentration
+            useAbundant : AbundantUsage
         }
 
 
-    type ResultInfo =
+    /// What the parts of a result file name are joined with.
+    type FileNameSeparator =
+        | FileNameSeparator of string
+
+        member this.value = let (FileNameSeparator v) = this in v
+
+
+    type ClmResultInfo =
         {
-            resultLocation : string
-            separator : string
+            resultLocation : FolderName
+            separator : FileNameSeparator
         }
 
         static member defaultValue =
             {
-                resultLocation = DefaultResultLocationFolder
-                separator = "_"
+                resultLocation = FolderName DefaultResultLocationFolder
+                separator = FileNameSeparator "_"
             }
 
 
@@ -181,7 +234,7 @@ module ModelParams =
         {
             clmTaskInfo : ClmTaskInfo
             commandLineParams : list<ModelCommandLineParam>
-            numberOfRepetitions : int
-            remainingRepetitions : int
-            createdOn : DateTime
+            numberOfRepetitions : RepetitionCount
+            remainingRepetitions : RepetitionCount
+            createdOn : ClmTaskCreatedOn
         }

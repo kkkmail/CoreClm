@@ -1,18 +1,19 @@
-#nowarn "1104"
-
 namespace DbData
 
 open Newtonsoft.Json
-open FSharp.Data.Sql
 open System
 
 //open Primitives.GeneralPrimitives
 open Softellect.Sys
 open Softellect.Sys.Core
+open Softellect.Sys.Primitives
 open Softellect.Messaging.Primitives
 open Softellect.Sys.Rop
 open Softellect.Sys.DataAccess
+open Softellect.Math.Models
+open Softellect.DistributedProcessing.Primitives.Common
 
+open Clm.Db
 open Clm.Substances
 open Clm.ModelParams
 open Clm.CalculationData
@@ -20,6 +21,7 @@ open Clm.ReactionRates
 open ClmSys.GeneralErrors
 open ClmSys.ClmErrors
 open ClmSys.ContGenPrimitives
+open ClmSys.ModelPrimitives
 //open ClmSys.GeneralPrimitives
 //open ClmSys.WorkerNodePrimitives
 //open ClmSys.WorkerNodeData
@@ -31,26 +33,11 @@ open DbData.Configuration
 
 module DatabaseTypesClm =
 
-    type private ClmDefaultValueEntity = ClmContext.``clm.DefaultValueEntity``
-    type private ClmTaskEntity = ClmContext.``clm.TaskEntity``
-    type private CommandLineParamEntity = ClmContext.``clm.CommandLineParamEntity``
-    type private ModelDataEntity = ClmContext.``clm.ModelDataEntity``
-    type private ClmRunQueueEntity = ClmContext.``clm.RunQueueEntity``
-
-
-    type private RunQueueTableData =
-        {
-            runQueue : RunQueueEntity
-            clmRunQueue : ClmRunQueueEntity
-            clmDefaultValueId : int64
-        }
-
-
-    let private createClmDefaultValue (r : ClmDefaultValueEntity) =
+    let private createClmDefaultValue (r : ClmDefaultValueRow) : ClmDefaultValue =
         {
             clmDefaultValueId = r.DefaultValueId |> ClmDefaultValueId
             defaultRateParams = r.DefaultRateParams |> JsonConvert.DeserializeObject<ReactionRateProviderParams>
-            description = r.Description
+            description = r.Description |> Option.ofObj |> Option.map ModelDescription
         }
 
 
@@ -60,106 +47,68 @@ module DatabaseTypesClm =
         | None -> f()
 
 
-    let loadClmDefaultValue c (clmDefaultValueId : ClmDefaultValueId) =
+    let loadClmDefaultValue (c : unit -> ConnectionString) (clmDefaultValueId : ClmDefaultValueId) : ClmResult<ClmDefaultValue> =
         let elevate e = e |> LoadClmDefaultValueErr
         let toError e = e |> elevate |> Error
         let fromDbError e = e |> LoadClmDefaultValueDbErr |> elevate
 
         let g() =
-            let ctx = getDbContext c
-
-            let x =
-                query {
-                    for c in ctx.Clm.DefaultValue do
-                    where (c.DefaultValueId = clmDefaultValueId.value)
-                    select (Some c)
-                    exactlyOneOrDefault
-                }
-
-            x
+            (getDbContext c).TryLoadDefaultValue clmDefaultValueId.value
             |> Option.map createClmDefaultValue
-            |> mapOption (fun () -> (CannotLoadClmDefaultValue clmDefaultValueId |> toError))
+            |> mapOption (fun () -> (CannotLoadClmDefaultValueErr clmDefaultValueId |> toError))
 
         tryDbFunOnce fromDbError g
 
 
-    let upsertClmDefaultValue c (p : ClmDefaultValue) =
+    let upsertClmDefaultValue (c : unit -> ConnectionString) (p : ClmDefaultValue) : UnitResult =
         let elevate e = e |> UpsertClmDefaultValueErr
         //let toError e = e |> elevate |> Error
         let fromDbError e = e |> UpsertClmDefaultValueDbErr |> elevate
 
         let g() =
-            let ctx = getDbContext c
-
-            let r = ctx.Procedures.ClmUpsertDefaultValue.Invoke(
-                            ``@defaultValueId`` = p.clmDefaultValueId.value,
-                            ``@defaultRateParams`` = (p.defaultRateParams |> JsonConvert.SerializeObject),
-                            ``@description`` = (match p.description with | Some d -> d | None -> null))
-
-            let x = bindIntScalar (fun a -> CannotUpsertClmDefaultValue a |> elevate) (p.clmDefaultValueId) r.ResultSet
-            x
+            (getDbContext c).UpsertDefaultValue(
+                p.clmDefaultValueId.value,
+                p.defaultRateParams |> JsonConvert.SerializeObject,
+                p.description |> Option.map _.value |> Option.toObj)
+            |> bindOptionError (fun a -> CannotUpsertClmDefaultValueErr a |> elevate) p.clmDefaultValueId
 
         tryDbFunOnce fromDbError g
 
 
-    let private createModelCommandLineParam (r : CommandLineParamEntity) =
+    let private createModelCommandLineParam (r : ClmCommandLineParamRow) : ModelCommandLineParam =
         {
-            y0 = r.Y0
-            tEnd = r.TEnd
-            useAbundant = r.UseAbundant
+            y0 = r.Y0 |> InitialConcentration
+            tEnd = r.TEnd |> EvolutionTime
+            useAbundant = r.UseAbundant |> AbundantUsage.ofFlag
         }
 
 
-    let loadCommandLineParams c (ClmTaskId clmTaskId) =
+    let loadCommandLineParams (c : unit -> ConnectionString) (clmTaskId : ClmTaskId) : ClmResult<list<ModelCommandLineParam>> =
         let elevate e = e |> LoadCommandLineParamsErr
         //let toError e = e |> elevate |> Error
         let fromDbError e = e |> LoadCommandLineParamsDbErr |> elevate
 
         let g() =
-            let ctx = getDbContext c
-
-            let x =
-                query {
-                    for p in ctx.Clm.CommandLineParam do
-                    where (p.TaskId = clmTaskId)
-                    sortBy p.CreatedOn
-                    select p
-                }
-
-            x
-            |> Seq.toList
+            (getDbContext c).LoadCommandLineParams clmTaskId.value
             |> List.map createModelCommandLineParam
             |> Ok
 
         tryDbFunOnce fromDbError g
 
 
-    let private addCommandLineParamRow (ctx : ClmContext) (ClmTaskId clmTaskId) (p : ModelCommandLineParam) =
-        let row = ctx.Clm.CommandLineParam.Create(
-                            TaskId = clmTaskId,
-                            CommandLineParamId = Guid.NewGuid(),
-                            Y0 = p.y0,
-                            TEnd = p.tEnd,
-                            UseAbundant = p.useAbundant)
-
-        row
-
-
-    let addCommandLineParams c clmTaskId (p : ModelCommandLineParam) =
+    let addCommandLineParams (c : unit -> ConnectionString) (clmTaskId : ClmTaskId) (p : ModelCommandLineParam) : UnitResult =
         let elevate e = e |> AddCommandLineParamsErr
         //let toError e = e |> elevate |> Error
         let fromDbError e = e |> AddCommandLineParamsDbErr |> elevate
 
         let g() =
-            let ctx = getDbContext c
-            let row = addCommandLineParamRow ctx clmTaskId p
-            ctx.SubmitUpdates()
+            (getDbContext c).AddCommandLineParam(clmTaskId.value, p.y0.value, p.tEnd.value, p.useAbundant.toDb)
             Ok()
 
         tryDbFunOnce fromDbError g
 
 
-    let private tryCreateClmTask c (r : ClmTaskEntity) =
+    let private tryCreateClmTask (c : ClmTaskId -> ClmResult<list<ModelCommandLineParam>>) (r : ClmTaskRow) : ClmResult<ClmTask> =
         let elevate e = e |> TryCreateClmTaskErr
         let toError e = e |> elevate |> Error
         //let fromDbError e = e |> TryCreateClmTaskDbErr |> elevate
@@ -185,89 +134,63 @@ module DatabaseTypesClm =
                                 }
                         }
                     commandLineParams = p
-                    numberOfRepetitions = r.NumberOfRepetitions
-                    remainingRepetitions = r.RemainingRepetitions
-                    createdOn = r.CreatedOn
+                    numberOfRepetitions = r.NumberOfRepetitions |> RepetitionCount
+                    remainingRepetitions = r.RemainingRepetitions |> RepetitionCount
+                    createdOn = r.CreatedOn |> ClmTaskCreatedOn
                 }
                 |> Ok
-            | Error e -> addError (ErrorWhenCreatingClmTask clmTaskId |> toError) e
-        | _ -> toError (CannotCreateClmTask clmTaskId)
+            | Error e -> addClmError (CreateClmTaskErr clmTaskId |> toError) e
+        | _ -> toError (CannotCreateClmTaskErr clmTaskId)
 
 
-    let loadClmTask c (clmTaskId : ClmTaskId) =
+    let loadClmTask (c : unit -> ConnectionString) (clmTaskId : ClmTaskId) : ClmResult<ClmTask> =
         let elevate e = e |> LoadClmTaskErr
         let toError e = e |> elevate |> Error
         let fromDbError e = e |> LoadClmTaskDbErr |> elevate
 
         let g() =
-            let ctx = getDbContext c
-
-            let x =
-                query {
-                    for c in ctx.Clm.Task do
-                    where (c.TaskId = clmTaskId.value)
-                    select (Some c)
-                    exactlyOneOrDefault
-                }
-
-            match x with
+            match (getDbContext c).TryLoadTask clmTaskId.value with
             | Some v -> tryCreateClmTask (loadCommandLineParams c) v
-            | None -> toError (CannotLoadClmTask clmTaskId)
+            | None -> toError (CannotLoadClmTaskErr clmTaskId)
 
         tryDbFunOnce fromDbError g
 
 
-    let loadIncompleteClmTasks c =
+    let loadIncompleteClmTasks (c : unit -> ConnectionString) : ListResult<ClmTask> =
         let elevate e = e |> LoadIncompleteClmTasksErr
         //let toError e = e |> elevate |> Error
         let fromDbError e = e |> LoadIncompleteClmTasksDbErr |> elevate
 
         let g() =
-            let ctx = getDbContext c
-
-            let x =
-                query {
-                    for c in ctx.Clm.Task do
-                    where (c.RemainingRepetitions > 0 && c.TaskStatusId = 0)
-                    select c
-                }
-
-            x
-            |> Seq.toList
+            (getDbContext c).LoadIncompleteTasks ActiveClmTask.value
             |> List.map (fun r -> tryCreateClmTask (loadCommandLineParams c) r)
             |> Ok
 
         tryDbFunOnce fromDbError g
 
 
-    let private addClmTaskRow  (ctx : ClmContext) (r : ClmTask) =
-        let row = ctx.Clm.Task.Create(
-                            TaskId = r.clmTaskInfo.clmTaskId.value,
-                            DefaultValueId = r.clmTaskInfo.taskDetails.clmDefaultValueId.value,
-                            TaskPriority = r.clmTaskInfo.taskDetails.clmTaskPriority.value,
-                            NumberOfAminoAcids = r.clmTaskInfo.taskDetails.numberOfAminoAcids.length,
-                            MaxPeptideLength = r.clmTaskInfo.taskDetails.maxPeptideLength.length,
-                            NumberOfRepetitions = r.numberOfRepetitions,
-                            RemainingRepetitions = r.remainingRepetitions,
-                            CreatedOn = DateTime.Now)
-
-        row
-
-
-    let addClmTask c (clmTask : ClmTask) =
+    let addClmTask (c : unit -> ConnectionString) (clmTask : ClmTask) : UnitResult =
         let elevate e = e |> AddClmTaskErr
         //let toError e = e |> elevate |> Error
         let fromDbError e = e |> AddClmTaskDbErr |> elevate
 
         let g() =
-            let ctx = getDbContext c
-            let row = addClmTaskRow ctx clmTask
-            ctx.SubmitUpdates()
+            let taskDetails = clmTask.clmTaskInfo.taskDetails
+
+            (getDbContext c).AddTask(
+                clmTask.clmTaskInfo.clmTaskId.value,
+                taskDetails.clmDefaultValueId.value,
+                taskDetails.clmTaskPriority.value,
+                taskDetails.numberOfAminoAcids.length,
+                taskDetails.maxPeptideLength.length,
+                clmTask.numberOfRepetitions.value,
+                clmTask.remainingRepetitions.value,
+                DateTime.Now)
 
             let result =
                 clmTask.commandLineParams
                 |> List.map (addCommandLineParams c clmTask.clmTaskInfo.clmTaskId)
-                |> foldUnitResults
+                |> foldClmUnitResults
 
             result
 
@@ -275,28 +198,20 @@ module DatabaseTypesClm =
 
 
     /// Updates remainingRepetitions of ClmTask.
-    let updateClmTask c (clmTask : ClmTask) =
+    let updateClmTask (c : unit -> ConnectionString) (clmTask : ClmTask) : UnitResult =
         let elevate e = e |> UpdateClmTaskErr
         let toError e = e |> elevate |> Error
         let fromDbError e = e |> UpdateClmTaskDbErr |> elevate
 
         let g() =
-            let ctx = getDbContext c
-
-            let r = ctx.Procedures.ClmUpdateTask.Invoke(
-                            ``@taskId`` = clmTask.clmTaskInfo.clmTaskId.value,
-                            ``@remainingRepetitions`` = clmTask.remainingRepetitions)
-
-            let m = r.ResultSet |> mapIntScalar
-
-            match m with
+            match (getDbContext c).UpdateTask(clmTask.clmTaskInfo.clmTaskId.value, clmTask.remainingRepetitions.value) with
             | Some 1 -> Ok ()
-            | _ -> toError (CannotUpdateClmTask clmTask.clmTaskInfo.clmTaskId)
+            | _ -> toError (CannotUpdateClmTaskErr clmTask.clmTaskInfo.clmTaskId)
 
         tryDbFunOnce fromDbError g
 
 
-    let private tryCreateModelData (c : ClmTaskId -> ClmResult<ClmTask>) (r : ModelDataEntity) =
+    let private tryCreateModelData (c : ClmTaskId -> ClmResult<ClmTask>) (r : ClmModelDataRow) : ClmResult<ModelData> =
         let elevate e = e |> TryCreateModelDataErr
         let toError e = e |> elevate |> Error
         //let fromDbError e = e |> TryCreateModelDataDbErr |> elevate
@@ -307,11 +222,11 @@ module DatabaseTypesClm =
         | Ok i ->
             let rawData =
                 {
-                    seedValue = r.SeedValue
+                    seedValue = r.SeedValue |> Option.ofNullable |> Option.map ModelSeed
                     modelData =
                         {
                             modelDataParams = r.ModelDataParams |> JsonConvert.DeserializeObject<ModelDataParams>
-                            modelBinaryData = r.ModelBinaryData |> unZip |> JsonConvert.DeserializeObject<ModelBinaryData>
+                            modelBinaryData = r.ModelBinaryData |> unZip |> JsonConvert.DeserializeObject<ClmModelBinaryData>
                         }
                 }
 
@@ -321,28 +236,18 @@ module DatabaseTypesClm =
                 data = rawData
             }
             |> Ok
-        | Error e ->  addError (ErrorWhenCreatingModelData modelDataId |> toError) e
+        | Error e ->  addClmError (CreateModelDataErr modelDataId |> toError) e
 
 
-    let loadModelData c (modelDataId : ModelDataId) =
+    let loadModelData (c : unit -> ConnectionString) (modelDataId : ModelDataId) : ClmResult<ModelData> =
         let elevate e = e |> LoadModelDataErr
         let toError e = e |> elevate |> Error
         let fromDbError e = e |> LoadModelDataDbErr |> elevate
 
         let g() =
-            let ctx = getDbContext c
-
-            let x =
-                query {
-                    for m in ctx.Clm.ModelData do
-                    where (m.ModelDataId = modelDataId.value)
-                    select (Some m)
-                    exactlyOneOrDefault
-                }
-
-            match x with
+            match (getDbContext c).TryLoadModelData modelDataId.value with
             | Some v -> tryCreateModelData (loadClmTask c) v
-            | None -> toError (CannotLoadModelData modelDataId)
+            | None -> toError (CannotLoadModelDataErr modelDataId)
 
         tryDbFunOnce fromDbError g
 

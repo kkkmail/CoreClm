@@ -9,6 +9,7 @@ open ContGenServiceInfo.ServiceInfo
 //open ContGenService.ContGenServiceTasks
 //open ClmSys.ExitErrorCodes
 //open ClmSys.Logging
+open Softellect.Sys
 open Softellect.Sys.ExitErrorCodes
 
 module Program =
@@ -19,6 +20,7 @@ module Program =
     //        .ConfigureServices(fun hostContext services -> services.AddHostedService<ContGenWorker>() |> ignore)
 
 
+    [<ElevationBoundary(nameof IoBoundary, "the process entry point: argv in, exit code out, per the .NET contract")>]
     [<EntryPoint>]
     let main argv =
         //let runHost() = createHostBuilder().Build().Run()

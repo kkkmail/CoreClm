@@ -72,7 +72,7 @@ module AcFwdCatalyticLigationSimilarModel =
                 }
 
             info
-            |> calculateAcSimRates
+            |> (fun i -> i.calculateAcSimRates())
 
         member _.getRates t rnd r = calculateSimRatesImpl rnd t r
         member _.inputParams = p

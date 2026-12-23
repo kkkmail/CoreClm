@@ -29,7 +29,7 @@ module ClmAppVersion =
     /// The CLM build number - incremented by `IncrementBuildNumber.fsx`, RESET TO 1 by a re-pin to a newer STL
     /// slow ring and by a change of the family above. Named for its family, since `Softellect.Sys.BuildInfo` declares `BuildNumber`.
     [<Literal>]
-    let ClmBuildNumber = 1
+    let ClmBuildNumber = 2
 
 
     /// A CLM family version as displayed, `8.0.161.1`.

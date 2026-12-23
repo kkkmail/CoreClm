@@ -1,12 +1,14 @@
 ﻿namespace FredholmSolver
 
 open FSharp.Collections
+open Softellect.Sys
 open Softellect.Math.Primitives
 open FredholmSolver.Primitives
 
 module Sparse =
 
     /// Representation of non-zero value in a sparse array.
+    [<NumericCarrier("an element of a sparse array: its index and its number, read by the integration loops")>]
     type SparseValue<'T> =
         {
             i : int
@@ -15,13 +17,14 @@ module Sparse =
 
 
     [<RequireQualifiedAccess>]
+    [<NumericCarrier("the non-zero elements of a tabulated function, which the kernel multiplies and sums")>]
     type SparseArray<'T when ^T: (static member ( * ) : ^T * ^T -> ^T) and ^T: (static member ( + ) : ^T * ^T -> ^T) and ^T: (static member ( - ) : ^T * ^T -> ^T) and ^T: (static member Zero : ^T)> =
         | SparseArray of SparseValue<'T>[]
 
         member inline r.value = let (SparseArray v) = r in v
         member inline r.total() = r.value |> Array.map (fun e -> e.value1D) |> Array.sum
 
-        static member inline create (ZeroThreshold z) v =
+        static member inline create (SparseZeroThreshold z) v =
             v
             |> Array.mapi (fun i e -> if e >= z then Some { i = i; value1D = e } else None)
             |> Array.choose id
@@ -29,6 +32,7 @@ module Sparse =
 
 
     /// Representation of non-zero value in a sparse 2D array.
+    [<NumericCarrier("an element of a sparse matrix: its indices and its number, read by the integration and sampling loops")>]
     type SparseValue2D<'T> =
         {
             i : int
@@ -39,6 +43,7 @@ module Sparse =
 
     /// See: https://github.com/dotnet/fsharp/issues/3302 for (*) operator.
     [<RequireQualifiedAccess>]
+    [<NumericCarrier("the non-zero elements of a matrix, which the integration and sampling loops read")>]
     type SparseArray2D<'T when ^T: (static member ( * ) : ^T * ^T -> ^T) and ^T: (static member ( + ) : ^T * ^T -> ^T) and ^T: (static member ( - ) : ^T * ^T -> ^T) and ^T: (static member Zero : ^T)> =
         | SparseArray2D of SparseValue2D<'T>[]
 
@@ -95,6 +100,7 @@ module Sparse =
 
 
     /// Representation of non-zero value in a sparse 4D array.
+    [<NumericCarrier("an element of a sparse 4D tensor: its indices and its number")>]
     type SparseValue4D<'T when ^T: (static member ( * ) : ^T * ^T -> ^T) and ^T: (static member ( + ) : ^T * ^T -> ^T) and ^T: (static member ( - ) : ^T * ^T -> ^T) and ^T: (static member Zero : ^T)> =
         {
             i : int
@@ -105,28 +111,29 @@ module Sparse =
         }
 
         /// Uses (i, j) as the first pair of indexes.
-        static member inline create i j (v : SparseValue2D<'T>) =
+        static member inline create (i : GridIndex) (j : GridIndex) (v : SparseValue2D<'T>) =
             {
-                i = i
-                j = j
+                i = i.value
+                j = j.value
                 i1 = v.i
                 j1 = v.j
                 value4D = v.value2D
             }
 
         /// Uses (i, j) as the second pair of indexes.
-        static member inline createTransposed i j (v : SparseValue2D<'T>) =
+        static member inline createTransposed (i : GridIndex) (j : GridIndex) (v : SparseValue2D<'T>) =
             {
                 i = v.i
                 j = v.j
-                i1 = i
-                j1 = j
+                i1 = i.value
+                j1 = j.value
                 value4D = v.value2D
             }
 
-        static member inline createArray i j (x : SparseArray2D<'T>) = x.value |> Array.map (SparseValue4D.create i j)
+        static member inline createArray (i : GridIndex) (j : GridIndex) (x : SparseArray2D<'T>) = x.value |> Array.map (SparseValue4D.create i j)
 
 
+    [<NumericCarrier("the non-zero elements of a 4D tensor")>]
     type SparseValueArray4D<'T when ^T: (static member ( * ) : ^T * ^T -> ^T) and ^T: (static member ( + ) : ^T * ^T -> ^T) and ^T: (static member ( - ) : ^T * ^T -> ^T) and ^T: (static member Zero : ^T)> =
         | SparseValueArray4D of SparseValue4D<'T>[]
 
@@ -135,6 +142,7 @@ module Sparse =
 
     /// A 4D representation of 4D sparse tensor where the first two indexes are full ([][] is used)
     /// and the last two are in a SparseArray2D.
+    [<NumericCarrier("the evolution kernel: one sparse matrix for each grid point, read by the integration and sampling loops")>]
     type SparseArray4D<'T when ^T: (static member ( * ) : ^T * ^T -> ^T) and ^T: (static member ( + ) : ^T * ^T -> ^T) and ^T: (static member ( - ) : ^T * ^T -> ^T) and ^T: (static member Zero : ^T)> =
         | SparseArray4D of SparseArray2D<'T>[][]
 
@@ -178,7 +186,7 @@ module Sparse =
             let n2 = a.value[0].Length
 
             let value =
-                [| for i in 0..(n1 - 1) -> [| for j in 0..(n2 - 1) -> SparseValue4D.createArray i j (a.value[i][j]) |] |]
+                [| for i in 0..(n1 - 1) -> [| for j in 0..(n2 - 1) -> SparseValue4D.createArray (GridIndex i) (GridIndex j) (a.value[i][j]) |] |]
                 |> Array.concat
                 |> Array.concat
                 |> Array.sortBy (fun e -> e.i, e.j, e.i1, e.j1)

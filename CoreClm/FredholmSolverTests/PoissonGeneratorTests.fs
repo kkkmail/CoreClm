@@ -4,10 +4,12 @@ open System.Runtime.CompilerServices
 open System.Runtime.InteropServices
 open System
 open FluentAssertions
+open FredholmSolver.Kernel
 open FredholmSolver.Solver
 open Xunit
 open Softellect.DistributedProcessing.Proxy.ModelGenerator
 open PoissonTestData
+open Softellect.Math.Primitives
 open Softellect.Analytics.Primitives
 open Softellect.Math.Evolution
 
@@ -30,10 +32,10 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
         | Error e -> failwith $"Error: '{e}'."
 
 
-    member private _.getCallerName([<CallerMemberName; Optional; DefaultParameterValue("")>] ?memberName: string) =
+    member private _.getCallerName([<CallerMemberName; Optional; DefaultParameterValue("")>] ?memberName: string) : ModelName =
         let now = DateTime.Now
         let memberName = defaultArg memberName ""
-        $"{memberName}__{now:yyyyMMdd_HHmm}"
+        ModelName $"{memberName}__{now:yyyyMMdd_HHmm}"
 
     // ===================================================
     // ===================================================
@@ -47,7 +49,7 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
         match g with
         | FredholmSolver.Kernel.GammaFuncValue.SphericalGamma v ->
             let a = domain2D.d0.points.value[0]
-            let dataPoint = { x = a; y = Softellect.Math.Primitives.Scalar ((g.gammaFunc domain2D).invoke domain2D a.value 0.0) }
+            let dataPoint = { x = a; y = (g.gammaFunc domain2D).invoke domain2D a Scalar.Zero }
             writeLine $"dataPoint: '%A{dataPoint}'."
             dataPoint.y.value.Should().BePositive(nullString) |> ignore
         | _ ->
@@ -65,7 +67,7 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
     // [<Fact>]
     // member t.d100k10e01g01i1_100K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d100k10e01g01i1 ne_100K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     // // ===================================================
     // // ===================================================
@@ -80,7 +82,7 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
     // [<Fact>]
     // member t.d200k10e01g01i1_100K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d200k10e01g01i1 ne_100K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     // // ===================================================
     // // ===================================================
@@ -95,7 +97,7 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
     // [<Fact>]
     // member t.d500k1e005g01a002f1E_100K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e005g01a002f1E ne_100K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     // // --------------------------------------------------
     //
@@ -108,7 +110,7 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
     // [<Fact>]
     // member t.d500k1e01g01a002f1E_100K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e01g01a002f1E ne_100K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     // // --------------------------------------------------
     //
@@ -121,7 +123,7 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
     // [<Fact>]
     // member t.d500k1e005g01a002i10f1E_100K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e005g01a002i10f1E ne_100K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     // // --------------------------------------------------
     //
@@ -134,7 +136,7 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
     // [<Fact>]
     // member t.d500k1e01g01a002i10f1E_100K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e01g01a002i10f1E ne_100K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     // // ===================================================
     // // ===================================================
@@ -143,25 +145,25 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
     // [<Fact>]
     // member t.d500k1e005g01a002f1E_200K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e005g01a002f1E ne_200K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d500k1e01g01a002f1E_200K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e01g01a002f1E ne_200K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d500k1e005g01a002i10f1E_200K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e005g01a002i10f1E ne_200K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d500k1e01g01a002i10f1E_200K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e01g01a002i10f1E ne_200K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     // // ===================================================
     // // ===================================================
@@ -170,25 +172,25 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
     // [<Fact>]
     // member t.d500k1e005g01a002f1E_500K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e005g01a002f1E ne_500K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d500k1e01g01a002f1E_500K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e01g01a002f1E ne_500K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d500k1e005g01a002i10f1E_500K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e005g01a002i10f1E ne_500K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d500k1e01g01a002i10f1E_500K_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e01g01a002i10f1E ne_500K (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     // // ===================================================
     // // ===================================================
@@ -197,25 +199,25 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
     // [<Fact>]
     // member t.d1000k1e005g01a002f1E_1M_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d1000k1e005g01a002f1E ne_1M (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d1000k1e01g01a002f1E_1M_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d1000k1e01g01a002f1E ne_1M (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d1000k1e005g01a002i10f1E_1M_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d1000k1e005g01a002i10f1E ne_1M (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d1000k1e01g01a002i10f1E_1M_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d1000k1e01g01a002i10f1E ne_1M (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     // // ===================================================
     // // ===================================================
@@ -224,25 +226,25 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
     // [<Fact>]
     // member t.d500k1e005g01a002f1E_2M_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e005g01a002f1E ne_2M (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d500k1e01g01a002f1E_2M_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e01g01a002f1E ne_2M (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d500k1e005g01a002i10f1E_2M_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e005g01a002i10f1E ne_2M (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     //
     // [<Fact>]
     // member t.d500k1e01g01a002i10f1E_2M_V2() : unit =
     //     let p = PoissonInitialData.defaultValue mp_d500k1e01g01a002i10f1E ne_2M (t.getCallerName())
-    //     FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+    //     FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
     //
     // ===================================================
     // ===================================================
@@ -251,34 +253,34 @@ type PoissonGeneratorTests(output : ITestOutputHelper) =
     [<Fact>]
     member t.d100k1e01g01_100K_V2_S() : unit =
         let p = PoissonInitialData.defaultValue smp_d100k1e01g01 ne_100K (t.getCallerName())
-        FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+        FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
 
     [<Fact>]
     member t.d100k1e01g01_500K_V2_S() : unit =
         let p = PoissonInitialData.defaultValue smp_d100k1e01g01 ne_500K (t.getCallerName())
-        FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+        FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
 
     [<Fact>]
     member t.d100k1e01g01_2M_V2_S() : unit =
         let p = PoissonInitialData.defaultValue smp_d100k1e01g01 ne_2M (t.getCallerName())
-        FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+        FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
 
     [<Fact>]
     member t.d500k1e005g01f1E_100K_V2_S() : unit =
         let p = PoissonInitialData.defaultValue smp_d500k1e005g01f1E ne_100K (t.getCallerName())
-        FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+        FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
 
     [<Fact>]
     member t.d500k1e005g01f1E_500K_V2_S() : unit =
         let p = PoissonInitialData.defaultValue smp_d500k1e005g01f1E ne_500K (t.getCallerName())
-        FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+        FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
 
     [<Fact>]
     member t.d500k1e005g01f1E_2M_V2_S() : unit =
         let p = PoissonInitialData.defaultValue smp_d500k1e005g01f1E ne_2M (t.getCallerName())
-        FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+        FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError
 
     [<Fact>]
     member t.d500k1e005g01f1E_4M_V2_S() : unit =
         let p = PoissonInitialData.defaultValue smp_d500k1e005g01f1E ne_4M (t.getCallerName())
-        FredholmSolver.PoissonSolver2.poissonModelGenerator systemProxy p |> failIfError
+        FredholmSolver.PoissonSolver2.poissonModelGenerator2 systemProxy p |> failIfError

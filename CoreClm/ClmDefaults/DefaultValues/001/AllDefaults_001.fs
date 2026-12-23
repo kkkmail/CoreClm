@@ -1,56 +1,57 @@
 ﻿namespace ClmDefaults
 open Clm.ModelParams
+open ClmSys.ModelPrimitives
 
 module AllDefaults_001 =
 
-    let defaultValues =
-        updateDescription "Catalytic destruction / forward only for n = 20 (catDestrSim = 0.20, vary catDestrScarcity) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_007.nd |> List.map Defaults_001_000_007.getDefaultValue)
+    let defaultValues_001 : list<ClmDefaultValue> =
+        updateDescription (ModelDescription "Catalytic destruction / forward only for n = 20 (catDestrSim = 0.20, vary catDestrScarcity) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_007.defaultValues_001_000_007
         @
-        updateDescription "Catalytic synthesis / forward only + catalytic destruction / forward only for n = 20 (both sim param = 0.20, vary both scarcity param) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_009.nsd |> List.map Defaults_001_000_009.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic synthesis / forward only + catalytic destruction / forward only for n = 20 (both sim param = 0.20, vary both scarcity param) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_009.defaultValues_001_000_009
         @
-        updateDescription "Catalytic synthesis / forward only for n = 20 (catSynthSim = 0.20, vary catSynthScarcity) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_010.ns |> List.map Defaults_001_000_010.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic synthesis / forward only for n = 20 (catSynthSim = 0.20, vary catSynthScarcity) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_010.defaultValues_001_000_010
         @
-        updateDescription "Catalytic destruction / forward only for n = 20 (catDestrScarcity = 20, vary catDestrSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_011.nd |> List.map Defaults_001_000_011.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic destruction / forward only for n = 20 (catDestrScarcity = 20, vary catDestrSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_011.defaultValues_001_000_011
         @
-        updateDescription "Catalytic synthesis / forward only for n = 20 (catSynthScarcity = 20, vary catSynthSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_012.ns |> List.map Defaults_001_000_012.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic synthesis / forward only for n = 20 (catSynthScarcity = 20, vary catSynthSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_012.defaultValues_001_000_012
         @
-        updateDescription "Catalytic synthesis / forward only + catalytic destruction / forward only for n = 20 (both scarcity param = 50, vary both sim param) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_016.nsd |> List.map Defaults_001_000_016.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic synthesis / forward only + catalytic destruction / forward only for n = 20 (both scarcity param = 50, vary both sim param) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_016.defaultValues_001_000_016
         @
-        updateDescription "Catalytic synthesis / forward only + catalytic destruction / forward only for n = 20 (both scarcity param = 20, vary both sim param) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_017.nsd |> List.map Defaults_001_000_017.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic synthesis / forward only + catalytic destruction / forward only for n = 20 (both scarcity param = 20, vary both sim param) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_017.defaultValues_001_000_017
         @
-        updateDescription "Catalytic synthesis / forward only + catalytic destruction / forward only for n = 20 (both scarcity param = 100, vary both sim param) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_018.nsd |> List.map Defaults_001_000_018.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic synthesis / forward only + catalytic destruction / forward only for n = 20 (both scarcity param = 100, vary both sim param) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_018.defaultValues_001_000_018
         @
-        updateDescription "Catalytic synthesis / forward only + catalytic destruction / forward only for n = 20 (both scarcity param = 200, vary both sim param) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_019.nsd |> List.map Defaults_001_000_019.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic synthesis / forward only + catalytic destruction / forward only for n = 20 (both scarcity param = 200, vary both sim param) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_019.defaultValues_001_000_019
 
         @
-        updateDescription "Catalytic destruction / forward only for n = 20 (catDestrScarcity = 50, vary catDestrSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_021.nd |> List.map Defaults_001_000_021.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic destruction / forward only for n = 20 (catDestrScarcity = 50, vary catDestrSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_021.defaultValues_001_000_021
         @
-        updateDescription "Catalytic synthesis / forward only for n = 20 (catSynthScarcity = 50, vary catSynthSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_022.ns |> List.map Defaults_001_000_022.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic synthesis / forward only for n = 20 (catSynthScarcity = 50, vary catSynthSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_022.defaultValues_001_000_022
         @
-        updateDescription "Catalytic destruction / forward only for n = 20 (catDestrScarcity = 100, vary catDestrSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_023.nd |> List.map Defaults_001_000_023.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic destruction / forward only for n = 20 (catDestrScarcity = 100, vary catDestrSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_023.defaultValues_001_000_023
         @
-        updateDescription "Catalytic synthesis / forward only for n = 20 (catSynthScarcity = 100, vary catSynthSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_024.ns |> List.map Defaults_001_000_024.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic synthesis / forward only for n = 20 (catSynthScarcity = 100, vary catSynthSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_024.defaultValues_001_000_024
         @
-        updateDescription "Catalytic destruction / forward only for n = 20 (catDestrScarcity = 200, vary catDestrSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_025.nd |> List.map Defaults_001_000_025.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic destruction / forward only for n = 20 (catDestrScarcity = 200, vary catDestrSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_025.defaultValues_001_000_025
         @
-        updateDescription "Catalytic synthesis / forward only for n = 20 (catSynthScarcity = 200, vary catSynthSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased."
-            (Defaults_001_000_026.ns |> List.map Defaults_001_000_026.getDefaultValue)
+        updateDescription (ModelDescription "Catalytic synthesis / forward only for n = 20 (catSynthScarcity = 200, vary catSynthSim) with catRateGenType = ByEnantiomerPairs FixedVal, successNumberType = ThresholdBased.")
+            Defaults_001_000_026.defaultValues_001_000_026
 
         @
-        Defaults_001_001_018.defaultValues
+        Defaults_001_001_018.defaultValues_001_001_018
         @
-        Defaults_001_001_022.defaultValues
+        Defaults_001_001_022.defaultValues_001_001_022

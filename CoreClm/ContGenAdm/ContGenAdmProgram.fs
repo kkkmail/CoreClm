@@ -3,8 +3,10 @@ open ContGenAdm.AdmCommandLine
 open ContGenAdm.ContGenAdmTasks
 //open ClmSys.ExitErrorCodes
 //open ClmSys.Logging
+open Softellect.Sys
 open Softellect.Sys.ExitErrorCodes
 
+[<ElevationBoundary(nameof IoBoundary, "the process entry point: argv in, exit code out, per the .NET contract")>]
 [<EntryPoint>]
 let main argv =
     try

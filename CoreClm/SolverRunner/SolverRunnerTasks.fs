@@ -29,7 +29,7 @@ open System
 open Softellect.Sys.Logging
 
 module SolverRunnerTasks =
-    let x = 1
+    let private x = ()
 
     //let getPlotDataInfo (df : ClmDefaultValueId) =
     //    let d = PlotDataInfo.defaultValue

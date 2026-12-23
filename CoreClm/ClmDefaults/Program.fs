@@ -1,8 +1,10 @@
 ﻿//open ClmSys.ExitErrorCodes
 open ClmDefaults.ClmDefaultsTasks
+open Softellect.Sys
 open Softellect.Sys.ExitErrorCodes
 open Argu
 
+[<ElevationBoundary(nameof IoBoundary, "the process entry point: argv in, exit code out, per the .NET contract")>]
 [<EntryPoint>]
 let main argv =
     try

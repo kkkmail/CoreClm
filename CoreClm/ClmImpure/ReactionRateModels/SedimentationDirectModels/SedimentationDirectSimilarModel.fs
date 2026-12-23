@@ -38,7 +38,7 @@ module SedimentationDirectSimilarModel =
                 simParams = p.sedDirSimParam
                 dictionaryData = dictionaryData
             }
-            |> calculateSedDirSimRates
+            |> (fun i -> i.calculateSedDirSimRates())
 
         member _.getRates t rnd r = calculateSimRatesImpl rnd t r
         member _.inputParams = p

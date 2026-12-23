@@ -14,6 +14,6 @@ module LigationRandomModel =
 
         let calculateRates rnd _ =
             let d = p.ligationDistribution
-            getRates (p.forwardScale, d.nextDouble rnd |> Some) (p.backwardScale, d.nextDouble rnd |> Some)
+            getRates (p.forwardScaleOpt(), d.nextDouble rnd |> Some) (p.backwardScaleOpt(), d.nextDouble rnd |> Some)
 
         member model.getRates rnd r = getRatesImpl model.dictionaryData getEnantiomer (calculateRates rnd) r

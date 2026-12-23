@@ -25,11 +25,7 @@ module FileSystemTypes =
 
     let serializationFormat = BinaryZippedFormat
     let serializationErrFormat = XmlFormat
-    let private fileStorageFolder = DefaultFileStorageFolder
-
-
-    type TableName =
-        | TableName of string
+    let private fileStorageFolder = FolderName DefaultFileStorageFolder
 
 
     let messageTblName = TableName "Message"

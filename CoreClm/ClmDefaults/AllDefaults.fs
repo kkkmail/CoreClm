@@ -5,15 +5,15 @@ module AllDefaults =
 
     let defaultValues =
 
-        AllDefaults_000.defaultValues
+        AllDefaults_000.defaultValues_000
         @
-        AllDefaults_001.defaultValues
+        AllDefaults_001.defaultValues_001
         @
-        AllDefaults_002.defaultValues
+        AllDefaults_002.defaultValues_002
         @
-        AllDefaults_003.defaultValues
+        AllDefaults_003.defaultValues_003
         @
-        AllDefaults_004.defaultValues
+        AllDefaults_004.defaultValues_004
 
         |> List.map (fun e -> e.clmDefaultValueId, e)
         |> Map.ofList

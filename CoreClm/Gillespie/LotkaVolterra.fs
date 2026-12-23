@@ -1,125 +1,127 @@
 ﻿namespace Gillespie
 
+open Clm.Distributions
+open Clm.Substances
 open SsaPrimitives
 
 module LotkaVolterra =
 
-    let fox = Any "fox"
-    let hare = Any "hare"
+    let fox : Species = AnySpecies (SubstanceName "fox")
+    let hare : Species = AnySpecies (SubstanceName "hare")
 
 
     type LotkaVolterraRateData =
         {
-            haresMultiplyRate : double // Hares multiply: dx / dt = a * x
-            haresEatenRate : double // Hares got eaten: dx / dt = -b * x * y
-            foxesDieOffRate : double // Foxes die off: dy / dt = -c * x
-            foxesMultiplyRate : double // Foxes multiply: dy / dt = d * x * y
-            haresResurrectRate : double // Hares resurrect: dx / dt = e
-            foxesResurrectRate : double // Foxes resurrect: dx / dt = f
-            haresDieOffRate : double // Hares die from overpopulation: dx / dt = -g * x * x
+            haresMultiplyRate : ReactionRate // Hares multiply: dx / dt = a * x
+            haresEatenRate : ReactionRate // Hares got eaten: dx / dt = -b * x * y
+            foxesDieOffRate : ReactionRate // Foxes die off: dy / dt = -c * x
+            foxesMultiplyRate : ReactionRate // Foxes multiply: dy / dt = d * x * y
+            haresResurrectRate : ReactionRate // Hares resurrect: dx / dt = e
+            foxesResurrectRate : ReactionRate // Foxes resurrect: dx / dt = f
+            haresDieOffRate : ReactionRate // Hares die from overpopulation: dx / dt = -g * x * x
         }
 
 
     type LotkaVolterraInitData =
         {
-            noOfHares : int
-            noOfFoxes : int
+            noOfHares : NoOfMolecules
+            noOfFoxes : NoOfMolecules
         }
 
 
     type LotkaVolterraData =
         {
-            t : double
-            foxes: int
-            hares : int
-            step: int
+            t : SimulationTime
+            foxes : NoOfMolecules
+            hares : NoOfMolecules
+            step : StepNumber
         }
 
 
     // https://en.wikipedia.org/wiki/Lotka%E2%80%93Volterra_equations
-    let createReactions d =
+    let createReactions (d : LotkaVolterraRateData) : list<ReactionRateInfo> =
         [
             {
-                description = "Hares multiply: dx / dt = a * x"
+                description = ReactionDescription "Hares multiply: dx / dt = a * x"
                 info =
                     {
-                        input = [ hare, 1 ]
-                        output = [ hare, 2 ]
+                        input = [ hare, Multiplicity 1 ]
+                        output = [ hare, Multiplicity 2 ]
                     }
-                    |> normalized
-                rate = ReactionRate d.haresMultiplyRate
+                    |> _.normalized
+                rate = d.haresMultiplyRate
             }
 
             {
-                description = "Hares got eaten: dx / dt = -b * x * y"
+                description = ReactionDescription "Hares got eaten: dx / dt = -b * x * y"
                 info =
                     {
-                        input = [ (hare, 1); (fox, 1) ]
-                        output = [ (fox, 1) ]
+                        input = [ (hare, Multiplicity 1); (fox, Multiplicity 1) ]
+                        output = [ (fox, Multiplicity 1) ]
                     }
-                    |> normalized
-                rate = ReactionRate d.haresEatenRate
+                    |> _.normalized
+                rate = d.haresEatenRate
             }
 
             {
-                description = "Hares resurrect: dx / dt = e"
+                description = ReactionDescription "Hares resurrect: dx / dt = e"
                 info =
                     {
                         input = []
-                        output = [ hare, 1 ]
+                        output = [ hare, Multiplicity 1 ]
                     }
-                    |> normalized
-                rate = ReactionRate d.haresResurrectRate
+                    |> _.normalized
+                rate = d.haresResurrectRate
             }
 
             {
-                description = "Hares die from overpopulation: dx / dt = -g * x * x"
+                description = ReactionDescription "Hares die from overpopulation: dx / dt = -g * x * x"
                 info =
                     {
-                        input = [ hare, 2 ]
-                        output = [ hare, 1 ]
+                        input = [ hare, Multiplicity 2 ]
+                        output = [ hare, Multiplicity 1 ]
                     }
-                    |> normalized
-                rate = ReactionRate d.haresDieOffRate
+                    |> _.normalized
+                rate = d.haresDieOffRate
             }
 
             {
-                description = "Foxes multiply: dy / dt = d * x * y"
+                description = ReactionDescription "Foxes multiply: dy / dt = d * x * y"
                 info =
                     {
-                        input = [ (fox, 1); (hare, 1) ]
-                        output = [ (fox, 2); (hare, 1) ]
+                        input = [ (fox, Multiplicity 1); (hare, Multiplicity 1) ]
+                        output = [ (fox, Multiplicity 2); (hare, Multiplicity 1) ]
                     }
-                    |> normalized
-                rate = ReactionRate d.foxesMultiplyRate
+                    |> _.normalized
+                rate = d.foxesMultiplyRate
             }
 
             {
-                description = "Foxes die off: dy / dt = -c * x"
+                description = ReactionDescription "Foxes die off: dy / dt = -c * x"
                 info =
                     {
-                        input = [ fox, 1 ]
+                        input = [ fox, Multiplicity 1 ]
                         output = []
                     }
-                    |> normalized
-                rate = ReactionRate d.foxesDieOffRate
+                    |> _.normalized
+                rate = d.foxesDieOffRate
             }
 
             {
-                description = "Foxes resurrect: dx / dt = f"
+                description = ReactionDescription "Foxes resurrect: dx / dt = f"
                 info =
                     {
                         input = []
-                        output = [ fox, 1 ]
+                        output = [ fox, Multiplicity 1 ]
                     }
-                    |> normalized
-                rate = ReactionRate d.foxesResurrectRate
+                    |> _.normalized
+                rate = d.foxesResurrectRate
             }
         ]
 
 
-    let createSpecies d =
+    let createSpecies (d : LotkaVolterraInitData) : list<Species * NoOfMolecules> =
         [
-            fox, NoOfMolecules d.noOfFoxes
-            hare, NoOfMolecules d.noOfHares
+            fox, d.noOfFoxes
+            hare, d.noOfHares
         ]

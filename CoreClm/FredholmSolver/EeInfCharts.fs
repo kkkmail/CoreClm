@@ -11,8 +11,8 @@ open Softellect.Math.Primitives
 module EeInfCharts =
 
     type EeInfPlotter(p : ChartDiffData) =
-        let getFileName (ct : ChartType) =
-            let name = p.initData.baseData.modelParams.name
+        let getFileName (ct : EeInfChartType) =
+            let name = p.initData.baseData.modelParams.name.value
                 // match p.initData.baseData.modelParams.name with
                 // | Some v -> v
                 // | None -> $"{p.initData.baseData.resultId.value}"
@@ -26,13 +26,13 @@ module EeInfCharts =
         let xAxisName = "t"
 
         let getDescription h =
-            $"{p.initData.baseData.modelParams}"
+            ChartText $"{p.initData.baseData.modelParams}"
             |> toDescription h
 
         let getEeChart () =
-            let fileName = getFileName ChartType.PlotEeMu
-            let eeMuData = tIdx |> List.map (fun t -> (allChartData[t].tChart, allChartData[t].statData.eeStatData.mean))
-            let eeStdDevData = tIdx |> List.map (fun t -> (allChartData[t].tChart, allChartData[t].statData.eeStatData.stdDev))
+            let fileName = getFileName EeInfChartType.PlotEeMu
+            let eeMuData = tIdx |> List.map (fun t -> (allChartData[t].tChart.value, allChartData[t].statData.eeStatData.mean.value))
+            let eeStdDevData = tIdx |> List.map (fun t -> (allChartData[t].tChart.value, allChartData[t].statData.eeStatData.stdDev.value))
 
             let charts =
                 [
@@ -43,10 +43,10 @@ module EeInfCharts =
             Chart.combine(charts)
             |> Chart.withXAxisStyle(xAxisName, MinMax = minMax)
             |> Chart.withTemplate ChartTemplates.light
-            |> getChart fileName (getDescription "ee: mu, stdDev")
+            |> getChart fileName (getDescription (ChartHeading "ee: mu, stdDev"))
 
         let getUChart () =
-            let fileName = getFileName ChartType.PlotU
+            let fileName = getFileName EeInfChartType.PlotU
 
             match p.allChartData |> List.tryHead |> Option.bind (fun e -> e.substanceData) with
             | Some d ->
@@ -60,7 +60,7 @@ module EeInfCharts =
                         zData = u,
                         X = x,
                         Y = y)
-                    |> getChart fileName (getDescription "U")
+                    |> getChart fileName (getDescription (ChartHeading "U"))
 
                 Some surface
             | None -> None

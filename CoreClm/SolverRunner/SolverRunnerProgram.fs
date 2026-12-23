@@ -5,6 +5,7 @@ namespace SolverRunner
 //open SolverRunner.SolverRunnerCommandLine
 //open ServiceProxy.SolverProcessProxy
 open Argu
+open Softellect.Sys
 open Softellect.Sys.ExitErrorCodes
 open System
 open System.IO
@@ -40,6 +41,7 @@ module Program =
     //        UnknownException
 
 
+    [<ElevationBoundary(nameof IoBoundary, "the process entry point: argv in, exit code out, per the .NET contract")>]
     [<EntryPoint>]
     let main (argv : string[]) : int =
         let commandLineArgs = CommandLineArgs argv
@@ -57,7 +59,7 @@ module Program =
 
                     let solverProxy =
                         {
-                            getInitialData = fun d -> Softellect.Math.Primitives.Vector d.initialValues
+                            getInitialData = fun d -> d.initialValues.toVector
                             getProgressData = None
                             getInvariant = fun _ _ _ -> RelativeInvariant 1.0
                             getOptionalFolder = fun _ _ -> None

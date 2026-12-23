@@ -10,9 +10,13 @@ This file is the authoritative instruction file for the repository. `CLAUDE.md` 
 - `CoreClm/CoreClm.slnx` - the solution. Every buildable project lives under `CoreClm/`. (`CoreClm.sln` lists the
   same projects for older tools.) Projects outside the solution (`GenericOdeSolver*`, `OdeSolver`, `MessagingService*`,
   `WorkerNode*`) are the legacy tree STL's distributed processing replaced; they are not built.
-- `Sql/ContGen`, `Sql/WrkNode` - the database scripts (`-build.bat` concatenates them).
+- `CoreClm/Clm.Db` - the database seam, in C#: EF Core on SQL Server, one method of `ClmStore` per query or write.
+  `CoreClm/DbData` is the F# above it.
+- `Sql/ContGen`, `Sql/WrkNode` - the database scripts (`-build.bat` concatenates them). They are the only source of the
+  schema: `Clm.Db` has no migrations and creates nothing.
 - `Math/` - Wolfram notebooks and packages the chart output loads.
 - `PreBuild/IncrementBuildNumber.fsx` - the version command (below).
+- `Elevation/Run-ElevationGate.ps1`, `.elevation-analyzers.json` - the elevation gate and its settings (below).
 - `.specrc`, `.gates/`, `.actor-overrides/`, `.manual/` - the ASG target structures (data version 9, executability
   profile 1).
 
@@ -33,11 +37,9 @@ Standalone MSBuild, Release, x64, from the repository root:
   the root `Directory.Build.targets` fails any other configuration with `RELEASEONLY` before anything else runs.
 - The root `Directory.Build.props` defaults `$(Platform)` to x64 (`AnyCPU` is never a build configuration) and reads
   every version (below); the root `Directory.Build.targets` holds every package version and the version checks.
-- **`DbData` compiles against a live database.** Its SQLProvider type providers open
-  `Server=localhost;Database=clm705_01;Integrated Security=SSPI` at compile time, so the account that builds needs a
-  login on that database (`EXECUTE` and `VIEW DEFINITION` included). For the restricted agent account that is a
-  `databases` entry in `claude-agent.yolo`, applied by the operator. Without it, `DbData` and every project above it
-  (`Model`, `ServiceProxy`, `ContGen*`, `ClmDefaults`, `SolverRunner`, `ClmTests`) cannot compile.
+- **No build needs a database.** Keep it so: no type provider. A new query or write is a method of `ClmStore` in
+  `CoreClm/Clm.Db`, called from `DbData`. `clm705_01` is needed only at run time, by `ContGenService`, `ContGenAdm`,
+  `ClmDefaults` and `ClmTests`.
 
 ## Packages: one version source, none in the projects
 
@@ -46,7 +48,7 @@ Standalone MSBuild, Release, x64, from the repository root:
 - **STL comes from the sibling `../Packages` feed.** `nuget.config` maps every `Softellect.*` id to it
   (`Softellect.OdePackInterop` to nuget.org as well: whichever has the pinned version). Two STL rings are pinned:
   - the slow ring, `$(SoftellectSlowRingVersion)` (`Softellect.Sys`, `Messaging`, `Wcf`, `Math`, `Analytics`,
-    `MessagingService`), versioned `<fsharp-core>.<build>`;
+    `MessagingService`, and `Analyzers`, which only the elevation gate reads), versioned `<fsharp-core>.<build>`;
   - the DP family, `$(SoftellectDpVersion)` (`Softellect.DistributedProcessing.*`), versioned
     `<major>.<minor>.<slow-ring-build>.<dp-build>`.
 - Third-party versions follow STL's own `Directory.Build.targets`: STL's packages depend on them, so a lower version is
@@ -78,6 +80,29 @@ is 8.0 (operator ruling 2026-12-05).
   the database and working folders (`clm705_01`), and moves only when stored data does. The family moving to 8 did
   not move it.
 
+## Elevated types (the ELEV rules)
+
+The rules are STL's: `C:/GitHub/Softellect/AGENTS.md`, "Elevate every primitive", with the reasons and the fixes. In
+short, a bare primitive appears only on the line that reads or writes a file, a column, a wire or a third-party API.
+
+- **Numbers (R4, operator, 2026-12-22): large arrays and inner loops stay raw, everything else is elevated.** A type
+  whose fields or generic arguments are bulk numbers (a vector, a matrix, a sparse array, a tabulated series) keeps them
+  raw and carries `[<NumericCarrier("<why>")>]`. A scalar with a meaning, a count, an index or a small tuple is a type.
+  The test: a value stays raw only when wrapping it costs a conversion inside a kernel loop or a copy of a large array.
+- Look for an existing type first: `ClmSys/ModelPrimitives.fs` and `ClmSys/DistributionData.fs` hold the shared ones.
+- Never silence a finding: no exclusion, no false mark. Fix the code.
+- **`Model` is out (R5, operator, 2026-12-22): "DO NOT touch the generated model. It MUST BE excluded from ELEV."** Nobody
+  edits `CoreClm/Model/ModelData.fs`; `ClmGenerator` writes it, and that text keeps its form. The library types it fills
+  hold plain values and carry `[<ElevationBoundary(nameof ContractBoundary, "...")>]`; other code goes through their
+  typed `create` and reader methods. The readers are methods because Json.NET stores public properties.
+- **The gate**, after the solution build (the analyzer reads built references):
+  `pwsh -NoProfile -File Elevation/Run-ElevationGate.ps1`, or `-Project Clm,ClmSys` for some of the projects. It ends
+  with one `ELEV-GATE: OK` or `ELEV-GATE: FAILED` line. ELEV004 and the `ELEVnnnT` codes are counted, not enforced.
+- **State, 2026-12-23: no enforced finding; the gate is OK.** It judges 25 of the 26 F# projects of `CoreClm.slnx`: every
+  one but `Model`, which is out by the operator's ruling above. Keep it so. `Clm.Db` is C#, which the analyzers do not
+  read. A project that does not type check under the analyzer fails the gate on purpose, because "no findings" would be
+  untrue of it; a type provider that opens a database did that to `DbData`.
+
 ## Tests
 
 xunit v3 on Microsoft.Testing.Platform (`global.json` `test.runner`). Run from the test project's folder over the
@@ -98,11 +123,11 @@ dotnet test --no-build -c Release -p:Platform=x64 --filter-method "<Namespace>.<
 | gate | kind | covers |
 |---|---|---|
 | `repo/clm-solution-build` | build | the whole solution; the only build of the heads and of the build infrastructure |
-| `clm/clm-test-build` | build | `ClmTests` with `Clm`, `Model`, `DbData`, `ClmSys`, `Primitives` |
+| `clm/clm-test-build` | build | `ClmTests` with `Clm`, `Model`, `DbData`, `Clm.Db`, `ClmSys`, `Primitives` |
 | `clm/clm-tests` | verify (integration) | `ClmTests`, by class |
 | `fredholm/fredholm-test-build` | build | `FredholmSolverTests` with `FredholmSolver`, `Analytics`, `Clm`, `ClmSys`, `Primitives` |
 | `fredholm/fredholm-unit` | verify (unit) | `FredholmSolverTests`, by class |
 
 Inside an arc no whole filterable suite runs; whole suites are the operator's manual runs. The ASG census
-(`.specrc` `census.regenerate`) captures `CoreClm/CoreClm.slnx` Release x64 and lists the two suites; since it compiles
-`DbData`, it needs the database login too.
+(`.specrc` `census.regenerate`) captures `CoreClm/CoreClm.slnx` Release x64 and lists the two suites. Of the gates only
+`clm/clm-tests` needs the database.

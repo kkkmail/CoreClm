@@ -1,6 +1,7 @@
 ﻿namespace ContGen
 
 open System
+open Softellect.Sys.Primitives
 open ClmSys
 open ClmSys.SolverRunnerPrimitives
 //open Primitives.GeneralPrimitives
@@ -15,6 +16,7 @@ open ClmSys.ModelGeneratorErrors
 open ServiceProxy.ModelGeneratorProxy
 open Clm.Generator.ClmModelData
 open Clm.Generator.ClmModel
+open Clm.Generator.FSharpCodeExt
 open DbData.DatabaseTypesDbo
 open DbData.DatabaseTypesClm
 //open ClmSys.Logging
@@ -35,7 +37,7 @@ module ModelGenerator =
     let private addError g f e = ((f |> g |> ModelGeneratorErr) + e) |> Error
 
 
-    let generateModelCode (model : ClmModel) (c : ClmTask) fno =
+    let generateModelCode (model : ClmModel) (c : ClmTask) (fno : FileName option) : ClmResult<list<FSharpCode>> =
         let addError = addError GenerateModelCodeErr
 
         match model.generateCode fno with
@@ -43,12 +45,12 @@ module ModelGenerator =
         | Error e -> addError (UnableSaveModelCodeErr c.clmTaskInfo.clmTaskId) e
 
 
-    let generateModel (proxy : GenerateModelProxy) (c : ClmTask) =
+    let generateClmModel (proxy : GenerateModelProxy) (c : ClmTask) : ClmResult<ClmModel> =
         let addError = addError GenerateModelErr
         let toError = toError GenerateModelErr
         let modelDataId = ModelDataId.getNewId()
 
-        if c.remainingRepetitions > 0
+        if c.remainingRepetitions.value > 0
         then
             match proxy.loadParams c with
             | Ok a ->
@@ -67,7 +69,7 @@ module ModelGenerator =
                     let inputParams =
                         {
                             startTime = EvolutionTime.defaultValue
-                            endTime = p.tEnd |> decimal |> EvolutionTime
+                            endTime = p.tEnd
                         }
 
                     let outputParams = SolverOutputParams.defaultValue
@@ -78,7 +80,7 @@ module ModelGenerator =
                         {
                             derivativeCalculator = modelData.modelData.modelBinaryData.calculationData.derivativeCalculator
                             evolutionTime = inputParams.endTime
-                            initialValues = defaultInit rnd (ModelInitValuesParams.getDefaultValue modelDataParamsWithExtraData p.useAbundant) (double p.y0)
+                            initialValues = defaultInit rnd (ModelInitValuesParams.getDefaultValue modelDataParamsWithExtraData p.useAbundant) p.y0
                         }
 
                     let proxy : ModelGeneratorUserProxy<ClmInitialData, ClmSolverData> =
@@ -124,38 +126,37 @@ module ModelGenerator =
                 //    let r1 = proxy.updateClmTask { c with remainingRepetitions = max (c.remainingRepetitions - 1) 0 }
                 //    combineUnitResults r r1 |> mapSuccessValue model
                 //| Error e -> addError (UnableUpsertModelDataErr c.clmTaskInfo.clmTaskId) e
-            | Error e -> addError (GenerateModelError.UnableLoadParamsErr c.clmTaskInfo.clmTaskId) e
+            | Error e -> addError (UnableLoadModelParamsErr c.clmTaskInfo.clmTaskId) e
         else toError (TaskCompletedErr c.clmTaskInfo.clmTaskId)
-
-
-    let generateAll (proxy : GenerateAllProxy) =
-        let rec inner() =
-            let r, f = proxy.loadIncompleteClmTasks() |> unzipListResult
-            let e = r |> List.map proxy.generateModel |> foldUnitResults
-            let f1 = f |> foldToUnitResult |> combineUnitResults e
-
-            match r, f1 with
-            | [], Ok() -> Ok()
-            | _ :: _, Ok() -> inner()
-            | _, Error e -> Error e
-
-        inner()
 
 
     type GenerateAllProxy
         with
 
+        member proxy.generateAll() : UnitResult =
+            let rec inner() =
+                let r, f = proxy.loadIncompleteClmTasks() |> unzipListResult
+                let e = r |> List.map proxy.generateModel |> foldClmUnitResults
+                let f1 = f |> foldToClmUnitResult |> combineClmUnitResults e
+
+                match r, f1 with
+                | [], Ok() -> Ok()
+                | _ :: _, Ok() -> inner()
+                | _, Error e -> Error e
+
+            inner()
+
         static member create u coll so c =
             {
                 loadIncompleteClmTasks = fun () -> loadIncompleteClmTasks c
-                generateModel = (generateModel (GenerateModelProxy.create u coll so c)) >> (mapSuccessValue ())
+                generateModel = (generateClmModel (GenerateModelProxy.create u coll so c)) >> (mapSuccessValue ())
             }
 
 
     let createModelGenerator u coll so c =
         Logger.logInfo "createModelGenerator: Creating model generator..."
         let proxy = GenerateAllProxy.create u coll so c
-        let generateAll() = generateAll proxy
+        let generateAll() = proxy.generateAll()
         let toError e = ClmTimerEventErr e
         let i = TimerEventHandlerInfo<ClmError>.defaultValue toError generateAll (Softellect.Sys.Primitives.TimerHandlerName "ModelGenerator - generateAll")
         let h = TimerEventHandler i

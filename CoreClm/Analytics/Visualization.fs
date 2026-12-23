@@ -1,6 +1,7 @@
 ﻿namespace Analytics
 
 open Clm.Substances
+open ClmSys.ModelPrimitives
 open Microsoft.FSharp.Core
 
 open Clm.ModelParams
@@ -18,15 +19,15 @@ module Visualization =
         let getFileName (ct : ChartType) = ct.getFileName (i, p)
         let noOfOutputPoints = p.allChartData.Length - 1
         let allChartData = p.allChartData |> List.rev |> Array.ofList
-        let minMax = (0.0, float p.tLast)
+        let minMax = (0.0, float p.tLast.value)
         let fn = [ for i in 0..(p.initData.binaryInfo.aminoAcids.Length - 1) -> i ]
         let tIdx = [ for i in 0..noOfOutputPoints -> i ]
         let xAxisName = "t"
 
-        let showHtmlChart show chart =
+        let showHtmlChart (show : ChartDisplay) (chart : TextResult) =
             match show with
-            | true -> showHtmlChart chart
-            | false -> Ok()
+            | ShowInBrowser -> chart.showHtmlChart()
+            | SaveWithoutShowing -> Ok()
 
 
         let getDescription h =
@@ -38,43 +39,44 @@ module Visualization =
 
             [
                 [
-                    "model name", p.initData.modelDataId.value |> toModelName
+                    "model name", p.initData.modelDataId.modelName
                     "default id", $"%A{p.initData.defaultValueId.value}"
-                    "y0", $"%A{p.initData.y0}"
+                    "y0", $"%A{p.initData.y0.value}"
                     "number of amino acids", $"%A{p.initData.binaryInfo.aminoAcids.Length}"
                     "max peptide length", $"%A{p.initData.binaryInfo.maxPeptideLength.length}"
                     "number of substances", $"%A{p.initData.binaryInfo.allSubstData.allSubst.Length}"
                 ]
                 [ "\n\n", "" ]
                 [
-                    "maxEe", $"%.6f{p.eeData.maxEe}"
-                    "maxAverageEe", $"%.6f{p.eeData.maxAverageEe}"
-                    "maxLastEe", $"%.6f{p.eeData.maxLastEe}"
-                    "maxWeightedAverageAbsEe", $"%.6f{p.eeData.maxWeightedAverageAbsEe}"
+                    "maxEe", $"%.6f{p.eeData.maxEe.value}"
+                    "maxAverageEe", $"%.6f{p.eeData.maxAverageEe.value}"
+                    "maxLastEe", $"%.6f{p.eeData.maxLastEe.value}"
+                    "maxWeightedAverageAbsEe", $"%.6f{p.eeData.maxWeightedAverageAbsEe.value}"
                 ]
                 [ "\n\n", "" ]
-                (p.initData.binaryInfo.allSubstData.allReactions |> List.sortBy (fun (r, _) -> r.name) |> List.map (fun (r, i) -> r.name, i.ToString()))
+                (p.initData.binaryInfo.allSubstData.reactionCounts() |> List.sortBy (fun (r, _) -> r.name) |> List.map (fun (r, i) -> r.name, i.value.ToString()))
                 [ "\n\n", "" ]
-                (p.initData.binaryInfo.allSubstData.allRawReactions |> List.sortBy (fun (r, _) -> r.name) |> List.map (fun (r, i) -> r.name + " (raw)", i.ToString()))
+                (p.initData.binaryInfo.allSubstData.rawReactionCounts() |> List.sortBy (fun (r, _) -> r.name) |> List.map (fun (r, i) -> r.name + " (raw)", i.value.ToString()))
                 [ "\n\n", "" ]
                 [
-                    "description", p.initData.description |> Option.defaultValue EmptyString
+                    "description", p.initData.description |> Option.map _.value |> Option.defaultValue EmptyString
                 ]
             ]
             |> List.map g
             |> String.concat ""
+            |> ChartText
             |> toDescription h
 
 
         let getAminoAcidsImpl () =
             let getName (s : string) = s.ToUpper() + " + " + s.ToLower()
             let name (i : int) = getName (AminoAcid.toString i)
-            let getFuncData i = tIdx |> List.map (fun t -> allChartData.[t].t, allChartData.[t].aminoAcidsData.[i])
+            let getFuncData i = tIdx |> List.map (fun t -> allChartData.[t].t.value, allChartData.[t].aminoAcidsData.[i].value)
             let fileName = getFileName PlotAminoAcids
             let zName = getName Z.name
 
             let sugarData =
-                match tIdx |> List.map (fun t -> Option.bind (fun d -> Some (allChartData.[t].t, d)) allChartData.[t].sugarData) |> List.choose id with
+                match tIdx |> List.map (fun t -> Option.bind (fun (d : SubstanceAmount) -> Some (allChartData.[t].t.value, d.value)) allChartData.[t].sugarData) |> List.choose id with
                 | [] -> None
                 | x -> Some x
 
@@ -86,7 +88,7 @@ module Visualization =
             Chart.combine (charts)
             |> Chart.withXAxisStyle(xAxisName, MinMax = minMax)
             |> Chart.withTemplate ChartTemplates.light
-            |> getChart fileName (getDescription "Amino Acids")
+            |> getChart fileName (getDescription (ChartHeading "Amino Acids"))
 
 
         let getEnantiomericExcessImpl () =
@@ -97,11 +99,11 @@ module Visualization =
                 "(" + l + " - " + d + ") / (" + l + " + " + d + ")"
 
             let name (i : int) = AminoAcid.toString i |> ldName
-            let getFuncData i = tIdx |> List.map (fun t -> allChartData.[t].t, allChartData.[t].enantiomericExcess.[i])
+            let getFuncData i = tIdx |> List.map (fun t -> allChartData.[t].t.value, allChartData.[t].enantiomericExcess.[i].value)
             let zName = Z.name |> ldName
 
             let sugarEe =
-                match tIdx |> List.map (fun t -> Option.bind (fun d -> Some (allChartData.[t].t, d)) allChartData.[t].sugarEe) |> List.choose id with
+                match tIdx |> List.map (fun t -> Option.bind (fun (d : EnantiomericExcess) -> Some (allChartData.[t].t.value, d.value)) allChartData.[t].sugarEe) |> List.choose id with
                 | [] -> None
                 | x -> Some x
 
@@ -113,30 +115,30 @@ module Visualization =
             Chart.combine (charts)
             |> Chart.withXAxisStyle(xAxisName, MinMax = minMax)
             |> Chart.withTemplate ChartTemplates.light
-            |> getChart fileName (getDescription "Enantiomeric Excess")
+            |> getChart fileName (getDescription (ChartHeading "Enantiomeric Excess"))
 
 
         let getTotalSubstImpl () =
-            let totalData = tIdx |> List.map (fun t -> allChartData.[t].t, allChartData.[t].totalSubst.totalData)
-            let minData = tIdx |> List.map (fun t -> allChartData.[t].t, allChartData.[t].totalSubst.minData)
+            let totalData = tIdx |> List.map (fun t -> allChartData.[t].t.value, allChartData.[t].totalSubst.totalData.value)
+            let minData = tIdx |> List.map (fun t -> allChartData.[t].t.value, allChartData.[t].totalSubst.minData.value)
             let fileName = getFileName PlotTotalSubst
 
             let foodData =
-                match tIdx |> List.map (fun t -> Option.bind (fun d -> Some (allChartData.[t].t, d)) allChartData.[t].totalSubst.foodData) |> List.choose id with
+                match tIdx |> List.map (fun t -> Option.bind (fun (d : SubstanceAmount) -> Some (allChartData.[t].t.value, d.value)) allChartData.[t].totalSubst.foodData) |> List.choose id with
                 | [] -> None
                 | x -> Some x
 
             let wasteData =
-                match tIdx |> List.map (fun t -> Option.bind (fun d -> Some (allChartData.[t].t, d)) allChartData.[t].totalSubst.wasteData) |> List.choose id with
+                match tIdx |> List.map (fun t -> Option.bind (fun (d : SubstanceAmount) -> Some (allChartData.[t].t.value, d.value)) allChartData.[t].totalSubst.wasteData) |> List.choose id with
                 | [] -> None
                 | x -> Some x
 
             let sugarData =
-                match tIdx |> List.map (fun t -> Option.bind (fun d -> Some (allChartData.[t].t, d)) allChartData.[t].sugarData) |> List.choose id with
+                match tIdx |> List.map (fun t -> Option.bind (fun (d : SubstanceAmount) -> Some (allChartData.[t].t.value, d.value)) allChartData.[t].sugarData) |> List.choose id with
                 | [] -> None
                 | x -> Some x
 
-            let levelData level = tIdx |> List.map (fun t -> allChartData.[t].t, allChartData.[t].totalSubst.levelData.[level])
+            let levelData level = tIdx |> List.map (fun t -> allChartData.[t].t.value, allChartData.[t].totalSubst.levelData.[level].value)
 
             let charts =
                 [ Chart.Line(totalData, Name = "Total") |> Some; Chart.Line(minData, Name = "Min") |> Some ]
@@ -149,12 +151,12 @@ module Visualization =
             Chart.combine(charts)
             |> Chart.withXAxisStyle(xAxisName, MinMax = minMax)
             |> Chart.withTemplate ChartTemplates.light
-            |> getChart fileName (getDescription "Totals")
+            |> getChart fileName (getDescription (ChartHeading "Totals"))
 
 
-        member _.plotAminoAcids (show : bool) = getAminoAcidsImpl() |> showHtmlChart show
-        member _.plotTotalSubst (show : bool) = getTotalSubstImpl() |> showHtmlChart show
-        member _.plotEnantiomericExcess (show : bool) = getEnantiomericExcessImpl() |> showHtmlChart show
+        member _.plotAminoAcids (show : ChartDisplay) = getAminoAcidsImpl() |> showHtmlChart show
+        member _.plotTotalSubst (show : ChartDisplay) = getTotalSubstImpl() |> showHtmlChart show
+        member _.plotEnantiomericExcess (show : ChartDisplay) = getEnantiomericExcessImpl() |> showHtmlChart show
 
         member _.getAminoAcids () = getAminoAcidsImpl()
         member _.getTotalSubst () = getTotalSubstImpl()

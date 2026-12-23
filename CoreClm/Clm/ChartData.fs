@@ -2,9 +2,12 @@
 
 open System
 open Softellect.Sys.Core
+open Softellect.Sys.Primitives
+open Softellect.DistributedProcessing.Primitives.Common
 open Clm.Substances
 open Clm.ModelParams
 open ClmSys.ContGenPrimitives
+open ClmSys.ModelPrimitives
 open Clm.CalculationData
 open ClmSys.SolverData
 open ClmSys.SolverRunnerPrimitives
@@ -13,11 +16,11 @@ module ChartData =
 
     type TotalSubstData =
         {
-            totalData : double
-            minData : double
-            foodData : double option
-            wasteData : double option
-            levelData : array<double>
+            totalData : SubstanceAmount
+            minData : SubstanceAmount
+            foodData : SubstanceAmount option
+            wasteData : SubstanceAmount option
+            levelData : array<SubstanceAmount>
         }
 
 
@@ -32,26 +35,35 @@ module ChartData =
             modelDataId : ModelDataId
             defaultValueId : ClmDefaultValueId
             binaryInfo : BinaryInfo
-            y0 : decimal
-            tEnd : decimal
-            description : string option
+            y0 : InitialConcentration
+            tEnd : EvolutionTime
+            description : ModelDescription option
         }
+
+
+    /// The time of a slice as the solver reports it. A decimal holds fewer digits of it, so it is not an EvolutionTime.
+    type SliceTime =
+        | SliceTime of double
+
+        member this.value = let (SliceTime v) = this in v
+        member this.toEvolutionTime : EvolutionTime = this.value |> decimal |> EvolutionTime
 
 
     type ChartSliceData =
         {
-            t : double
-            aminoAcidsData : array<double>
-            enantiomericExcess : array<double>
+            t : SliceTime
+            aminoAcidsData : array<SubstanceAmount>
+            enantiomericExcess : array<EnantiomericExcess>
             totalSubst : TotalSubstData
-            sugarData : double option
-            sugarEe : double option
+            sugarData : SubstanceAmount option
+            sugarEe : EnantiomericExcess option
             eeData : EeData
         }
 
-        static member create (i : BinaryInfo) t xInput eeData =
-            let x = makeNonNegative xInput
-            let totals = i.getTotals x
+        static member create (i : BinaryInfo) (t : SliceTime) (xInput : SubstanceAmounts) (eeData : EeData) : ChartSliceData =
+            let amounts = xInput.toNonNegative
+            let x = amounts.value
+            let totals = i.getTotals amounts
 
             let getCorrectLD li di =
                 let l = if li > 0.0 then li else 0.0
@@ -60,13 +72,13 @@ module ChartData =
 
             let getTotal li di =
                 let (l, d) = getCorrectLD li di
-                l + d
+                l + d |> SubstanceAmount
 
             let getEe li di =
                 let (l, d) = getCorrectLD li di
-                if (l + d) > 0.0 then (l - d) / (l + d) else 0.0
+                (if (l + d) > 0.0 then (l - d) / (l + d) else 0.0) |> EnantiomericExcess
 
-            let getZ f = i.allSubstData.allInd.TryFind (f Z |> ChiralSug) |> Option.bind (fun i -> x.[i] |> Some)
+            let getZ f = i.allSubstData.allInd.TryFind (f Z |> ChiralSug) |> Option.bind (fun i -> x.[i.value] |> Some)
 
             let (z, eeZ) =
                     match getZ Ls, getZ Rs with
@@ -75,8 +87,8 @@ module ChartData =
 
             {
                 t = t
-                aminoAcidsData = totals |> List.map (fun (l, d) -> getTotal l d) |> Array.ofList
-                enantiomericExcess = totals |> List.map (fun (l, d) -> getEe l d) |> Array.ofList
+                aminoAcidsData = totals |> List.map (fun e -> getTotal e.leftTotal.value e.rightTotal.value) |> Array.ofList
+                enantiomericExcess = totals |> List.map (fun e -> getEe e.leftTotal.value e.rightTotal.value) |> Array.ofList
 
                 totalSubst =
                     let foodIdx = i.allSubstData.allInd.TryFind (AchiralSubst.Food |> Simple)
@@ -86,15 +98,15 @@ module ChartData =
                         let levelSubst =
                             i.allSubstData.allSubst
                             |> List.filter (fun s -> s.length = level)
-                            |> List.map (fun s -> i.allSubstData.allInd.[s])
+                            |> List.map (fun s -> i.allSubstData.allInd.[s].value)
 
-                        levelSubst |> List.sumBy (fun i -> (double level) * x.[i])
+                        levelSubst |> List.sumBy (fun i -> (double level) * x.[i]) |> SubstanceAmount
 
                     {
-                        totalData = i.getTotalSubst x
-                        minData = xInput |> Array.min // Here we want to watch for negative values in the input data.
-                        foodData = Option.bind (fun i -> x.[i] |> Some) foodIdx
-                        wasteData = Option.bind (fun i -> x.[i] |> Some) wasteIdx
+                        totalData = i.getTotalSubst amounts
+                        minData = xInput.value |> Array.min |> SubstanceAmount // Here we want to watch for negative values in the input data.
+                        foodData = Option.bind (fun (i : SubstanceIndex) -> x.[i.value] |> SubstanceAmount |> Some) foodIdx
+                        wasteData = Option.bind (fun (i : SubstanceIndex) -> x.[i.value] |> SubstanceAmount |> Some) wasteIdx
                         levelData = [| for level in 1..i.maxPeptideLength.length -> levelData level |]
                     }
 
@@ -105,52 +117,52 @@ module ChartData =
 
         static member defaultValue =
             {
-                t = 0.0
-                aminoAcidsData = [| 0.0 |]
-                enantiomericExcess = [| 0.0 |]
+                t = SliceTime 0.0
+                aminoAcidsData = [| SubstanceAmount 0.0 |]
+                enantiomericExcess = [| EnantiomericExcess.zero |]
                 totalSubst =
                     {
-                        totalData = 0.0
-                        minData = 0.0
+                        totalData = SubstanceAmount 0.0
+                        minData = SubstanceAmount 0.0
                         foodData = None
                         wasteData = None
-                        levelData = [| 0.0 |]
+                        levelData = [| SubstanceAmount 0.0 |]
                     }
                 sugarData = None
                 sugarEe = None
                 eeData = EeData.defaultValue
             }
 
-        member csd.maxEe =
+        member csd.maxEe : EnantiomericExcess =
             csd.enantiomericExcess
-            |> Array.map abs
+            |> Array.map (fun e -> abs e.value)
             |> Array.max
+            |> EnantiomericExcess
 
 
     type ChartData =
         {
-            startedOn : DateTime
+            startedOn : StartedOn
             initData : ChartInitData
             allChartData : list<ChartSliceData>
         }
 
         static member create i =
             {
-                startedOn = DateTime.Now
+                startedOn = StartedOn DateTime.Now
                 initData = i
                 allChartData = []
             }
 
         /// Last calculated value of tEnd.
-        member cd.tLast =
+        member cd.tLast : EvolutionTime =
             match cd.allChartData |> List.tryHead with
-            | Some c -> c.t
-            | None -> 0.0
-            |> decimal
+            | Some c -> c.t.toEvolutionTime
+            | None -> EvolutionTime 0.0m
 
         member cd.progress =
-            let tEnd = cd.initData.tEnd
-            min (max (if tEnd > 0.0m then cd.tLast / tEnd else 0.0m) 0.0m) 1.0m
+            let tEnd = cd.initData.tEnd.value
+            min (max (if tEnd > 0.0m then cd.tLast.value / tEnd else 0.0m) 0.0m) 1.0m
 
         member cd.eeData =
             match cd.allChartData |> List.tryHead with

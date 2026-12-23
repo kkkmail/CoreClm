@@ -5,12 +5,12 @@ open ClmSys.ContGenPrimitives
 module ModelGeneratorErrors =
 
     type GenerateModelCodeError =
-        | UnableLoadParamsErr of ClmTaskId
+        | UnableLoadModelCodeParamsErr of ClmTaskId
         | UnableSaveModelCodeErr of ClmTaskId
 
 
     type GenerateModelError =
-        | UnableLoadParamsErr of ClmTaskId
+        | UnableLoadModelParamsErr of ClmTaskId
         | UnableUpsertModelDataErr of ClmTaskId
         | TaskCompletedErr of ClmTaskId
 

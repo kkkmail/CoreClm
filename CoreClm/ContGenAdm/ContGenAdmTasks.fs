@@ -23,10 +23,10 @@ module ContGenAdmTasks =
         Ok()
 
 
-    let loadClmDefaultValue = loadClmDefaultValue getContGenConnectionString
+    let private loadClmDefaultValue = loadClmDefaultValue getContGenConnectionString
 
 
-    let addClmTask (p :list<AddClmTaskArgs>) =
+    let private addClmTask (p :list<AddClmTaskArgs>) =
         let i = tryGetClmDefaultValueId p
         let n = tryGetNumberOfAminoAcids p
         let m = tryGetMaxPeptideLength p
@@ -42,7 +42,7 @@ module ContGenAdmTasks =
 
         match i, n, m, c with
         | Some i, Some n, Some m, Some c ->
-            printfn $"addClmTask: Using number of amino acids: {n.length}, max peptide length: {m.length}, index of default: {i}."
+            printfn $"addClmTask: Using number of amino acids: {n.length}, max peptide length: {m.length}, index of default: {i.describe}."
             match loadClmDefaultValue i with
             | Ok _ ->
                 let r = getNumberOrRepetitions p
@@ -63,13 +63,13 @@ module ContGenAdmTasks =
                         commandLineParams = c
                         numberOfRepetitions = r
                         remainingRepetitions = r
-                        createdOn = DateTime.Now
+                        createdOn = ClmTaskCreatedOn DateTime.Now
                     }
 
                 match addClmTask getContGenConnectionString t with
                 | Ok() ->
                     match getGenerateModelCode p with
-                    | true ->
+                    | SaveModelCode ->
                         let sw = Stopwatch()
                         sw.Start()
 //                        printfn "addClmTask: Generating model..."
@@ -78,7 +78,7 @@ module ContGenAdmTasks =
                         let fno = getModelCodeFileName p
 
                         let result =
-                            match generateModel proxy t with
+                            match generateClmModel proxy t with
                             | Ok model ->
                                 match generateModelCode model t fno with
                                 | Ok _ -> Ok()
@@ -90,10 +90,10 @@ module ContGenAdmTasks =
                         let memUsed = Math.Round((double proc.PeakWorkingSet64) / (1024.0 * 1024.0 * 1024.0), 2)
                         printfn $"addClmTask: Total generation time: {elapsed}, max memory used: %.2f{memUsed} GiB.\n"
                         result
-                    | false -> Ok()
+                    | OmitModelCode -> Ok()
                 | Error e -> logError e
             | Error e ->
-                printfn $"addClmTask: Cannot find data for default set index %A{i}, Error: %A{e}"
+                printfn $"addClmTask: Cannot find data for default set index {i.caseText}, Error: %A{e}"
                 Ok()
         | _ ->
             printfn "addClmTask: Incorrect number of amino acids and/or max peptide length and/or index of default specified."

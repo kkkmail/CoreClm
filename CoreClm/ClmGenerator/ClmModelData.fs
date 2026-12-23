@@ -2,6 +2,8 @@
 
 open FSharp.Collections
 
+open Softellect.Sys.Primitives
+open Softellect.Math.Models
 open Primitives.VersionInfo
 open Clm.Substances
 open Clm.Reactions
@@ -13,9 +15,11 @@ open Clm.CalculationData
 open ClmImpure.RateProvider
 open ClmImpure.ReactionsExt
 open ClmImpure.ReactionRateFunctions
+open Clm.Generator.FSharpCodeExt
 open Clm.Generator.ReactionRatesExt
 open Clm.Distributions
 open ClmSys.ModelData
+open ClmSys.ModelPrimitives
 
 module ClmModelData =
 
@@ -24,18 +28,25 @@ module ClmModelData =
         | UseVariables
         | UseFunctions
 
+        /// How much deeper than in a function of its own the terms of a derivative are inside update.
+        member this.reactionShift =
+            match this with
+            | UseArray -> CodeShift
+            | UseVariables -> CodeShift
+            | UseFunctions -> ""
+
 
     type ModelGenerationParams =
         {
-            versionNumber : string
+            versionNumber : VersionNumber
             taskDetails : ClmTaskDetails
             reactionRateModelParams : List<ReactionRateModelParam>
             updateFuncType : UpdateFuncType
             successNumberType : SuccessNumberType
             collisionData : CollisionData
             dictionaryUpdateType : DictionaryUpdateType
-            seedValue : int option
-            description : string option
+            seedValue : ModelSeed option
+            description : ModelDescription option
         }
 
 
@@ -51,7 +62,7 @@ module ClmModelData =
                 {
                     modelGenerationParams =
                         {
-                            versionNumber = VersionNumberValue
+                            versionNumber = versionNumberValue
                             taskDetails = c.clmTaskInfo.taskDetails
                             reactionRateModelParams = v.defaultRateParams.rateParams
                             updateFuncType = UseFunctions
@@ -67,14 +78,8 @@ module ClmModelData =
                 |> Ok
             | Error e -> Error e
 
-    let reactionShift updateFuncType =
-        match updateFuncType with
-        | UseArray -> "    "
-        | UseVariables -> "    "
-        | UseFunctions -> ""
 
-
-    let generateSubst() =
+    let generateSubst() : FSharpCode =
             @"
     let aminoAcids = AminoAcid.getAminoAcids numberOfAminoAcids
     let chiralAminoAcids = ChiralAminoAcid.getAminoAcids numberOfAminoAcids
@@ -83,6 +88,7 @@ module ClmModelData =
     let allSubst = createAllSubst chiralAminoAcids peptides peptideCatalysts
     let allInd = createAllInd allSubst
 "
+            |> FSharpCode
 
 
     type RateGenerationCommonData =
@@ -144,7 +150,7 @@ module ClmModelData =
 
     let generatePairs<'A, 'B when 'A : equality and 'B : equality> (rnd : RandomValueGetter) (i : RateGeneratorInfo<'A, 'B>) (rateProvider : ReactionRateProvider) =
         // !!! must adjust for 4x reduction due to grouping of (A + B, A + E(B), E(A) + B, E(A) + E(B))
-        let noOfTries = (int64 i.a.Length) * (int64 i.b.Length) / 4L
+        let noOfTries = (int64 i.a.Length) * (int64 i.b.Length) / 4L |> ReactionCount
 //        printfn $"\n\ngeneratePairs:\n    noOfTries = {noOfTries}\n    typedefof<'A> = {(typedefof<'A>)}\n    typedefof<'B> = {(typedefof<'B>)}\n    pairCollision = %0A{i.pairCollision}\n    successNumberType = %0A{i.successNumberType}"
 
         // PairCollision should ensure that when individual duplicates are allowed we still won't get duplicate pairs.
@@ -169,10 +175,10 @@ module ClmModelData =
                 let generateB b = generate i.b i.getEnantiomerB ct.collisionB b
 
                 let sn = d.successNumber sng noOfTries
-                printfn $"generatePairs: reaction: {i.reactionName}, noOfTries = {noOfTries}, threshold = {d.thresholdValue}, successNumberType = {i.successNumberType}, successNumber = {sn}"
+                printfn $"generatePairs: reaction: {i.reactionName}, noOfTries = {noOfTries.value}, threshold = {d.thresholdValue.value}, successNumberType = {i.successNumberType}, successNumber = {sn.value}"
 
                 let ((_, a), (_, b)) =
-                    [ for _ in 1..sn -> ()]
+                    [ for _ in 1..sn.value -> ()]
                     |> List.fold (fun (a, b) _ -> (generateA a, generateB b)) (([], []), ([], []))
 
                 let retVal = (a, b) ||> List.zip |> List.rev
@@ -183,7 +189,7 @@ module ClmModelData =
 
     let generateTriples<'A, 'B, 'C when 'A : equality and 'B : equality and 'C : equality> (rnd : RandomValueGetter) (i : RateGeneratorInfo<'A, 'B, 'C>) (rateProvider : ReactionRateProvider) =
         // ??? must adjust for 8X ??? reduction due to grouping ???
-        let noOfTries = (int64 i.a.Length) * (int64 i.b.Length) * (int64 i.c.Length) / 8L
+        let noOfTries = (int64 i.a.Length) * (int64 i.b.Length) * (int64 i.c.Length) / 8L |> ReactionCount
 //        printfn $"\n\ngenerateTriples:\n    noOfTries = {noOfTries}\n    typedefof<'A> = {(typedefof<'A>)}\n    typedefof<'B> = {(typedefof<'B>)}\n    typedefof<'C> = {(typedefof<'C>)}\n    tripleCollision = %0A{i.tripleCollision}\n    successNumberType = %0A{i.successNumberType}"
 
         // TripleCollision should ensure that when individual duplicates are allowed we still won't get duplicate triples.
@@ -209,10 +215,10 @@ module ClmModelData =
                 let generateC c = generate i.c i.getEnantiomerC ct.collisionC c
 
                 let sn = d.successNumber sng noOfTries
-                printfn $"generateTriples: reaction: {i.reactionName}, noOfTries = {noOfTries}, threshold = {d.thresholdValue}, successNumberType = {i.successNumberType}, successNumber = {sn}"
+                printfn $"generateTriples: reaction: {i.reactionName}, noOfTries = {noOfTries.value}, threshold = {d.thresholdValue.value}, successNumberType = {i.successNumberType}, successNumber = {sn.value}"
 
                 let ((_, a), (_, b), (_, c)) =
-                    [ for _ in 1..sn -> ()]
+                    [ for _ in 1..sn.value -> ()]
                     |> List.fold (fun (a, b, c) _ -> (generateA a, generateB b, generateC c)) (([], []), ([], []), ([], []))
 
                 let retVal = (a, b, c) |||> List.zip3 |> List.rev
@@ -227,7 +233,7 @@ module ClmModelData =
             collisionData : CollisionData
         }
 
-        member data.noOfRawReactions n =
+        member data.noOfRawReactions (n : ReactionName) : ReactionCount =
             let si = data.commonData.substInfo
             let sugLen = int64 ChiralSugar.all.Length
 
@@ -256,6 +262,7 @@ module ClmModelData =
             | EnCatalyticRacemizationName -> (int64 si.racemizationReactions.Length) * (int64 si.enRacemCatalysts.Length) * sugLen * 2L
             | AcCatalyticRacemizationName -> (int64 si.racemizationReactions.Length) * (int64 si.acRacemCatalysts.Length)
             | ActivationName -> (int64 si.acSynthCatalysts.Length)
+            |> ReactionCount
 
         member data.getReactions rnd rateProvider n = data.commonData.getReactions rnd rateProvider RandomChoice n
 
@@ -302,7 +309,7 @@ module ClmModelData =
     type RateGenerationData =
         | RandomChoiceModel of RandomChoiceModelData
 
-        member data.noOfRawReactions n =
+        member data.noOfRawReactions (n : ReactionName) : ReactionCount =
             match data with
             | RandomChoiceModel m -> m.noOfRawReactions n
 

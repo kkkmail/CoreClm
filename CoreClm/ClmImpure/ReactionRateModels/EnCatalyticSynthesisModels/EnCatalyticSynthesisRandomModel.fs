@@ -33,6 +33,6 @@ module EnCatalyticSynthesisRandomModel =
                 rateGenerationType = t
                 rnd = rnd
             }
-            |> calculateEnCatRates
+            |> (fun i -> i.calculateEnCatRates())
 
         member model.getRates t rnd r = getRatesImpl model.dictionaryData getEnantiomer (calculateEnCatSynthRates rnd t) r

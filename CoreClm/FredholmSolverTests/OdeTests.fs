@@ -12,8 +12,10 @@ open FluentAssertions
 //open GenericOdeSolver.Solver
 //open Primitives.GeneralPrimitives
 //open Primitives.SolverPrimitives
+open Clm.Substances
 open FredholmSolver.Primitives
 open FredholmSolver.Kernel
+open FredholmSolver.Common
 open FredholmSolver.EeInfDiffModel
 open FredholmSolver.EeInfChartData
 //open Primitives.SolverRunnerErrors
@@ -68,14 +70,15 @@ type OdeResultData =
         //result : CallBackData
         x : double[]
         getData : double[] -> SubstanceLinearData
-        invStart : double
+        invStart : SubstanceAmount
         chartData : ChartDiffData
     }
 
     member r.toWolframData (odeParams : OdeTestData) =
         let a = $"""Get["C:\\GitHub\\CoreClm\\Math\\odePackChartSupport.m"];{Nl}{Nl}"""
         let b = $"""plotAll[1];{Nl}"""
-        let d = r.modelData.diffModelParams |> toOutputString |> toWolframNotation
+        let dump = r.modelData.diffModelParams |> toOutputString |> ParameterDump
+        let d = (dump.withPlainName r.modelData.diffModelParams.eeInfModelParams.name).value |> toWolframNotation
         let o = odeParams |> toOutputString |> toWolframNotation
         let descr = $"descr ={Nl}\"{d}{Nl}{o}\";{Nl}{Nl}"
         let gamma0 = r.modelData.diffModelParams.eeInfModelParams.gammaFuncValue.gamma0.value
@@ -103,15 +106,15 @@ type OdeResultData =
 
             let a =
                 [
-                    $"{(g e.tChart)}"
-                    $"{g e.statData.eeStatData.mean}"
-                    $"{g e.statData.eeStatData.stdDev}"
-                    $"{g e.statData.infStatData.mean}"
-                    $"{g e.statData.infStatData.stdDev}"
-                    $"{g e.statData.invariant}"
-                    $"{g e.statData.total}"
-                    $"{g e.statData.food}"
-                    $"{g e.statData.waste}"
+                    $"{(g e.tChart.value)}"
+                    $"{g e.statData.eeStatData.mean.value}"
+                    $"{g e.statData.eeStatData.stdDev.value}"
+                    $"{g e.statData.infStatData.mean.value}"
+                    $"{g e.statData.infStatData.stdDev.value}"
+                    $"{g e.statData.invariant.value}"
+                    $"{g e.statData.total.value}"
+                    $"{g e.statData.food.value}"
+                    $"{g e.statData.waste.value}"
                     $"{g e.progressChart.progressInfo.callCount}"
                 ]
                 |> joinStrings ", "
@@ -131,7 +134,7 @@ type OdeResultData =
         let uw (e : ChartSliceDiffData) =
             match e.substanceData with
             | Some v ->
-                let t = toWolframNotation e.tChart
+                let t = toWolframNotation e.tChart.value
                 let u = v.protocell.toMatrix().value |> toWolframNotation
                 $"{{ {t}, {u} }}" |> Some
             | None -> None
@@ -261,10 +264,10 @@ type OdeTests (output : ITestOutputHelper) =
     let outputChart b (cd : ChartDiffData) =
         if b then
             let f e =
-                $"{e.tChart},{e.statData.eeStatData.mean},{e.statData.eeStatData.stdDev}," +
-                $"{e.statData.infStatData.mean},{e.statData.infStatData.stdDev}," +
-                $"{e.statData.invariant},{e.statData.total}," +
-                $"{e.statData.food},{e.statData.waste}"
+                $"{e.tChart.value},{e.statData.eeStatData.mean.value},{e.statData.eeStatData.stdDev.value}," +
+                $"{e.statData.infStatData.mean.value},{e.statData.infStatData.stdDev.value}," +
+                $"{e.statData.invariant.value},{e.statData.total.value}," +
+                $"{e.statData.food.value},{e.statData.waste.value}"
 
             let header = "t,eeMean,eeStdDev,infMean,infStdDev,invariant,total,food,waste"
 
@@ -278,8 +281,8 @@ type OdeTests (output : ITestOutputHelper) =
         plotter.uChart()
 
 
-    let outputWolframData (odeParams : OdeTestData) name (d : OdeResultData) =
-        let wolframFileName = $@"{outputFolder}\{name}.m"
+    let outputWolframData (odeParams : OdeTestData) (name : ModelName) (d : OdeResultData) =
+        let wolframFileName = $@"{outputFolder}\{name.value}.m"
 
         let wolframData = d.toWolframData odeParams
         File.WriteAllText(wolframFileName, wolframData)
@@ -440,15 +443,16 @@ type OdeTests (output : ITestOutputHelper) =
         // odeResult
 
 
-    let odePackShouldRun (p : EeInfDiffModelParams) (odeParams : OdeTestData) shift name =
+    let odePackShouldRun (p : EeInfDiffModelParams) (odeParams : OdeTestData) (shift : GridShift) (name : ModelName) =
         let eeInfDiffModelParams = { p.named name with diffInitParams = p.diffInitParams.shifted shift }
         let r = odePackRun eeInfDiffModelParams (fun _ -> None) odeParams
 
         outputWolframData odeParams name r
 
         let v = r.getData r.x
-        let inv_tEnd = r.modelData.invariant v
-        let diff = (inv_tEnd - r.invStart) / r.invStart
+        let inv_tEnd = (r.modelData.invariant v).value
+        let invStart = r.invStart.value
+        let diff = (inv_tEnd - invStart) / invStart
 
         use _ = new AssertionScope()
         // r.result.Should().NotBeNull(nullString) |> ignore
@@ -509,144 +513,144 @@ type OdeTests (output : ITestOutputHelper) =
     let mp_d200k001e01g01 = mp_d200k1e01g01 |> EeInfDiffModelParams.withK0 K0.defaultVerySmallValue
 
 
-    member private _.getCallerName([<CallerMemberName; Optional; DefaultParameterValue("")>] ?memberName: string) =
+    member private _.getCallerName([<CallerMemberName; Optional; DefaultParameterValue("")>] ?memberName: string) : ModelName =
         let now = DateTime.Now
         let memberName = defaultArg memberName ""
-        $"{memberName}__{now:yyyyMMdd_HHmm}"
+        ModelName $"{memberName}__{now:yyyyMMdd_HHmm}"
 
     // ===== Flat - to study diffusion ===============
 
     [<Fact>]
-    member t.odePack_ShouldRun () : unit = odePackShouldRun mp_d100k1e01a0 op_default 0 (t.getCallerName())
+    member t.odePack_ShouldRun () : unit = odePackShouldRun mp_d100k1e01a0 op_default (GridShift 0) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k1e01a0_50K () : unit = odePackShouldRun mp_d200k1e01a0 op_50K 0 (t.getCallerName())
+    member t.d200k1e01a0_50K () : unit = odePackShouldRun mp_d200k1e01a0 op_50K (GridShift 0) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k1e01a0_100K () : unit = odePackShouldRun mp_d200k1e01a0 op_100K 0 (t.getCallerName())
+    member t.d200k1e01a0_100K () : unit = odePackShouldRun mp_d200k1e01a0 op_100K (GridShift 0) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k1e005a0_50K () : unit = odePackShouldRun mp_d200k1e005a0 op_50K 0 (t.getCallerName())
+    member t.d200k1e005a0_50K () : unit = odePackShouldRun mp_d200k1e005a0 op_50K (GridShift 0) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k1e005a0_100K () : unit = odePackShouldRun mp_d200k1e005a0 op_100K 0 (t.getCallerName())
+    member t.d200k1e005a0_100K () : unit = odePackShouldRun mp_d200k1e005a0 op_100K (GridShift 0) (t.getCallerName())
 
     // ===== 10K ===============
 
     [<Fact>]
-    member t.d200k01e01g01_10K () : unit = odePackShouldRun mp_d200k01e01g01 op_10K 1 (t.getCallerName())
+    member t.d200k01e01g01_10K () : unit = odePackShouldRun mp_d200k01e01g01 op_10K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e01g01_10K_s2 () : unit = odePackShouldRun mp_d200k01e01g01 op_10K 2 (t.getCallerName())
+    member t.d200k01e01g01_10K_s2 () : unit = odePackShouldRun mp_d200k01e01g01 op_10K (GridShift 2) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e01g01_10K_s5 () : unit = odePackShouldRun mp_d200k01e01g01 op_10K 5 (t.getCallerName())
+    member t.d200k01e01g01_10K_s5 () : unit = odePackShouldRun mp_d200k01e01g01 op_10K (GridShift 5) (t.getCallerName())
 
     // ===== 50K ===============
 
     [<Fact>]
-    member t.d100k1e01g01_50K () : unit = odePackShouldRun mp_d100k1e01g01 op_50K 1 (t.getCallerName())
+    member t.d100k1e01g01_50K () : unit = odePackShouldRun mp_d100k1e01g01 op_50K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d100k1e02g01_50K () : unit = odePackShouldRun mp_d100k1e02g01 op_50K 1 (t.getCallerName())
+    member t.d100k1e02g01_50K () : unit = odePackShouldRun mp_d100k1e02g01 op_50K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d100k1e005g01_50K () : unit = odePackShouldRun mp_d100k1e005g01 op_50K 1 (t.getCallerName())
+    member t.d100k1e005g01_50K () : unit = odePackShouldRun mp_d100k1e005g01 op_50K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d100k01e01g01_50K () : unit = odePackShouldRun mp_d100k01e01g01 op_50K 1 (t.getCallerName())
+    member t.d100k01e01g01_50K () : unit = odePackShouldRun mp_d100k01e01g01 op_50K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k1e01g01_50K () : unit = odePackShouldRun mp_d200k1e01g01 op_50K 1 (t.getCallerName())
+    member t.d200k1e01g01_50K () : unit = odePackShouldRun mp_d200k1e01g01 op_50K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k1e02g01_50K () : unit = odePackShouldRun mp_d200k1e02g01 op_50K 1 (t.getCallerName())
+    member t.d200k1e02g01_50K () : unit = odePackShouldRun mp_d200k1e02g01 op_50K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k1e005g01_50K () : unit = odePackShouldRun mp_d200k1e005g01 op_50K 1 (t.getCallerName())
+    member t.d200k1e005g01_50K () : unit = odePackShouldRun mp_d200k1e005g01 op_50K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e01g01_50K () : unit = odePackShouldRun mp_d200k01e01g01 op_50K 1 (t.getCallerName())
+    member t.d200k01e01g01_50K () : unit = odePackShouldRun mp_d200k01e01g01 op_50K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e01g01_50K_s2 () : unit = odePackShouldRun mp_d200k01e01g01 op_50K 2 (t.getCallerName())
+    member t.d200k01e01g01_50K_s2 () : unit = odePackShouldRun mp_d200k01e01g01 op_50K (GridShift 2) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e01g01_50K_s5 () : unit = odePackShouldRun mp_d200k01e01g01 op_50K 5 (t.getCallerName())
+    member t.d200k01e01g01_50K_s5 () : unit = odePackShouldRun mp_d200k01e01g01 op_50K (GridShift 5) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k001e01g01_50K_s2 () : unit = odePackShouldRun mp_d200k001e01g01 op_50K 2 (t.getCallerName())
+    member t.d200k001e01g01_50K_s2 () : unit = odePackShouldRun mp_d200k001e01g01 op_50K (GridShift 2) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k001e01g01_50K_s5 () : unit = odePackShouldRun mp_d200k001e01g01 op_50K 5 (t.getCallerName())
+    member t.d200k001e01g01_50K_s5 () : unit = odePackShouldRun mp_d200k001e01g01 op_50K (GridShift 5) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e005g01_50K_s5 () : unit = odePackShouldRun mp_d200k01e005g01 op_50K 5 (t.getCallerName())
+    member t.d200k01e005g01_50K_s5 () : unit = odePackShouldRun mp_d200k01e005g01 op_50K (GridShift 5) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k001e005g01_50K_s5 () : unit = odePackShouldRun mp_d200k001e005g01 op_50K 5 (t.getCallerName())
+    member t.d200k001e005g01_50K_s5 () : unit = odePackShouldRun mp_d200k001e005g01 op_50K (GridShift 5) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k0001e005g01_50K_s5 () : unit = odePackShouldRun mp_d200k0001e005g01 op_50K 5 (t.getCallerName())
+    member t.d200k0001e005g01_50K_s5 () : unit = odePackShouldRun mp_d200k0001e005g01 op_50K (GridShift 5) (t.getCallerName())
 
     // ===== 100K ===============
 
     [<Fact>]
-    member t.d100k1e01g01_100K () : unit = odePackShouldRun mp_d100k1e01g01 op_100K 1 (t.getCallerName())
+    member t.d100k1e01g01_100K () : unit = odePackShouldRun mp_d100k1e01g01 op_100K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d100k1e02g01_100K () : unit = odePackShouldRun mp_d100k1e02g01 op_100K 1 (t.getCallerName())
+    member t.d100k1e02g01_100K () : unit = odePackShouldRun mp_d100k1e02g01 op_100K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d100k1e005g01_100K () : unit = odePackShouldRun mp_d100k1e005g01 op_100K 1 (t.getCallerName())
+    member t.d100k1e005g01_100K () : unit = odePackShouldRun mp_d100k1e005g01 op_100K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d100k01e01g01_100K () : unit = odePackShouldRun mp_d100k01e01g01 op_100K 1 (t.getCallerName())
+    member t.d100k01e01g01_100K () : unit = odePackShouldRun mp_d100k01e01g01 op_100K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k1e01g01_100K () : unit = odePackShouldRun mp_d200k1e01g01 op_100K 1 (t.getCallerName())
+    member t.d200k1e01g01_100K () : unit = odePackShouldRun mp_d200k1e01g01 op_100K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k1e02g01_100K () : unit = odePackShouldRun mp_d200k1e02g01 op_100K 1 (t.getCallerName())
+    member t.d200k1e02g01_100K () : unit = odePackShouldRun mp_d200k1e02g01 op_100K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k1e005g01_100K () : unit = odePackShouldRun mp_d200k1e005g01 op_100K 1 (t.getCallerName())
+    member t.d200k1e005g01_100K () : unit = odePackShouldRun mp_d200k1e005g01 op_100K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e01g01_100K () : unit = odePackShouldRun mp_d200k01e01g01 op_100K 1 (t.getCallerName())
+    member t.d200k01e01g01_100K () : unit = odePackShouldRun mp_d200k01e01g01 op_100K (GridShift 1) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e005g01_100K_s5 () : unit = odePackShouldRun mp_d200k01e005g01 op_100K 5 (t.getCallerName())
+    member t.d200k01e005g01_100K_s5 () : unit = odePackShouldRun mp_d200k01e005g01 op_100K (GridShift 5) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e005g01_200K_s5 () : unit = odePackShouldRun mp_d200k01e005g01 op_200K 5 (t.getCallerName())
+    member t.d200k01e005g01_200K_s5 () : unit = odePackShouldRun mp_d200k01e005g01 op_200K (GridShift 5) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e005g01_200K_s0 () : unit = odePackShouldRun mp_d200k01e005g01 op_200K 0 (t.getCallerName())
+    member t.d200k01e005g01_200K_s0 () : unit = odePackShouldRun mp_d200k01e005g01 op_200K (GridShift 0) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e005g01_1M_s5 () : unit = odePackShouldRun mp_d200k01e005g01 op_1M 5 (t.getCallerName())
+    member t.d200k01e005g01_1M_s5 () : unit = odePackShouldRun mp_d200k01e005g01 op_1M (GridShift 5) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k01e005g01_1M_s0 () : unit = odePackShouldRun mp_d200k01e005g01 op_1M 0 (t.getCallerName())
+    member t.d200k01e005g01_1M_s0 () : unit = odePackShouldRun mp_d200k01e005g01 op_1M (GridShift 0) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k001e005g01_100K_s5 () : unit = odePackShouldRun mp_d200k001e005g01 op_100K 5 (t.getCallerName())
+    member t.d200k001e005g01_100K_s5 () : unit = odePackShouldRun mp_d200k001e005g01 op_100K (GridShift 5) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k001e005g01_200K_s5 () : unit = odePackShouldRun mp_d200k001e005g01 op_200K 5 (t.getCallerName())
+    member t.d200k001e005g01_200K_s5 () : unit = odePackShouldRun mp_d200k001e005g01 op_200K (GridShift 5) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k001e005g01_200K_s0 () : unit = odePackShouldRun mp_d200k001e005g01 op_200K 0 (t.getCallerName())
+    member t.d200k001e005g01_200K_s0 () : unit = odePackShouldRun mp_d200k001e005g01 op_200K (GridShift 0) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k001e005g01_1M_s5 () : unit = odePackShouldRun mp_d200k001e005g01 op_1M 5 (t.getCallerName())
+    member t.d200k001e005g01_1M_s5 () : unit = odePackShouldRun mp_d200k001e005g01 op_1M (GridShift 5) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k001e005g01_1M_s0 () : unit = odePackShouldRun mp_d200k001e005g01 op_1M 0 (t.getCallerName())
+    member t.d200k001e005g01_1M_s0 () : unit = odePackShouldRun mp_d200k001e005g01 op_1M (GridShift 0) (t.getCallerName())
 
     [<Fact>]
-    member t.d200k0001e005g01_100K_s5 () : unit = odePackShouldRun mp_d200k0001e005g01 op_100K 5 (t.getCallerName())
+    member t.d200k0001e005g01_100K_s5 () : unit = odePackShouldRun mp_d200k0001e005g01 op_100K (GridShift 5) (t.getCallerName())
 
     [<Fact>]
     member t.odePack_ShouldCallBack () : unit =
@@ -739,8 +743,8 @@ type OdeTests (output : ITestOutputHelper) =
     member t.chart_ShouldWork() : unit =
         let xData = [0. .. 10.]
         let yData = [0. .. 10.]
-        let description = toDescription "Title" "description"
+        let description = toDescription (ChartHeading "Title") (ChartText "description")
         let chart = Chart.Point(xData, yData, UseDefaults = false)
         let htmlString = toEmbeddedHtmlWithDescription description chart
-        let tempFilePath = $@"{outputFolder}\{t.getCallerName()}.html"
-        File.WriteAllText(tempFilePath, htmlString)
+        let tempFilePath = $@"{outputFolder}\{t.getCallerName().value}.html"
+        File.WriteAllText(tempFilePath, htmlString.value)

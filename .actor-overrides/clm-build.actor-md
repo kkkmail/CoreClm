@@ -24,6 +24,6 @@ Standalone MSBuild, Release, x64, from the repository root, with `-restore`:
 - `CLMVERSION`, `CLMSTLRING` and `BUMPPENDING` are the version checks of the root `Directory.Build.targets`: a hand
   edit to a version file, pins moved without the script, or a bump asked for (the lock deleted) and not taken. Report
   them; do not edit a version file to silence them.
-- `DbData` compiles against a live database: its SQLProvider type providers open `Server=localhost;Database=clm705_01`
-  at compile time. A login failure there is a host gap. Report it; never change the connection string or the type
-  provider declaration to get past it.
+- No build needs a database. Keep it so: never add a type provider. A new query or write is a method of `ClmStore` in
+  `CoreClm/Clm.Db`, called from `DbData`. `clm705_01` is needed only at run time, by `ClmTests` and the heads; a login
+  failure there is a host gap. Report it; never change the connection string to get past it.

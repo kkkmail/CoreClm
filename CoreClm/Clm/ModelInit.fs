@@ -2,6 +2,7 @@
 
 open FSharp.Collections
 
+open ClmSys.ModelPrimitives
 open Clm.Distributions
 open Clm.Substances
 open Clm.ModelParams
@@ -9,22 +10,36 @@ open Clm.ModelParams
 
 module ModelInit =
 
+    /// The share of the initial concentration that a drawn initial value is scaled by.
+    type InitialValueMultiplier =
+        | InitialValueMultiplier of double
+
+        member this.value = let (InitialValueMultiplier v) = this in v
+
+
+    /// What a drawn initial enantiomeric excess is scaled by.
+    type EeMultiplier =
+        | EeMultiplier of double
+
+        member this.value = let (EeMultiplier v) = this in v
+
+
     type ModelInitValuesParams =
         {
-            modelDataParams : ModelDataParamsWithExtraData
+            regularParams : ModelDataRegularParams
             distr : Distribution
             eeDistr : EeDistribution
-            multiplier : double option
-            multEe : double option
-            useAbundant : bool
+            multiplier : InitialValueMultiplier option
+            multEe : EeMultiplier option
+            useAbundant : AbundantUsage
         }
 
-        static member defaultMult = 0.001
-        static member defaultMultEe = 0.001
+        static member defaultMult : InitialValueMultiplier = InitialValueMultiplier 0.001
+        static member defaultMultEe : EeMultiplier = EeMultiplier 0.001
 
-        static member getDefaultValue p a =
+        static member getDefaultValue (p : ModelDataParamsWithExtraData<'Total>) (a : AbundantUsage) : ModelInitValuesParams =
             {
-                modelDataParams = p
+                regularParams = p.regularParams
                 distr = Distribution.createUniform DistributionParams.defaultValue
                 eeDistr = EeDistribution.createSymmetricTriangular()
                 multiplier = None
@@ -33,34 +48,37 @@ module ModelInit =
             }
 
 
-    let defaultInit rnd (p : ModelInitValuesParams) y0 =
-        let mult =
+    let defaultInit (rnd : RandomValueGetter) (p : ModelInitValuesParams) (initialConcentration : InitialConcentration) : SubstanceAmounts =
+        let y0 = initialConcentration.toDouble
+        let (NumberOfSubstances numberOfSubstances) = p.regularParams.modelDataParams.modelInfo.substanceCount()
+
+        let (InitialValueMultiplier mult) =
             match p.multiplier with
             | Some m -> m
             | None -> ModelInitValuesParams.defaultMult
 
         let allIndRev =
-            p.modelDataParams.regularParams.allSubstData.allInd
+            p.regularParams.allSubstData.allInd
             |> Map.toList
             |> List.map (fun (s, i) -> (i, s))
             |> Map.ofList
 
-        let multEe =
+        let (EeMultiplier multEe) =
             match p.multEe with
             | Some m -> m
             | None -> ModelInitValuesParams.defaultMultEe
 
-        let allSubst = p.modelDataParams.regularParams.allSubstData.allSubst
+        let allSubst = p.regularParams.allSubstData.allSubst
 
         let nextValue _ =
-            y0 * mult * (p.distr.nextDouble rnd) / (double (p.modelDataParams.regularParams.modelDataParams.modelInfo.numberOfSubstances - 1))
+            y0 * mult * (p.distr.nextDouble rnd).value / (double (numberOfSubstances - 1))
 
-        let nextEe = multEe * (p.eeDistr.nextDouble rnd)
+        let nextEe = multEe * (p.eeDistr.nextDouble rnd).value
 
         let initVals =
             allSubst
             |> List.filter (fun s -> not s.isSimple)
-            |> List.map (fun s -> orderPairs (s.aminoAcids, s.enantiomer.aminoAcids) |> fst |> Substance.fromList)
+            |> List.map (fun s -> (orderPairs (s.aminoAcids, s.enantiomer.aminoAcids)).firstChain |> Substance.fromList)
             |> List.distinct
             |> List.map (fun s -> (s, (nextValue s, nextEe)))
 
@@ -68,14 +86,14 @@ module ModelInit =
         let total = initVals |> List.map (fun (s, (v, _)) -> v * (double s.atoms)) |> List.sum
 
         let getValue i =
-            let s = allIndRev.[i]
+            let s = allIndRev.[SubstanceIndex i]
             match s with
             | Simple i ->
                 match i with
                 | Abundant ->
                     match p.useAbundant with
-                    | true -> 1.0
-                    | false -> 0.0
+                    | UseAbundant -> 1.0
+                    | IgnoreAbundant -> 0.0
                 | Food -> y0 - 2.0 * total
                 | Waste -> 0.0
             | _ ->
@@ -85,4 +103,4 @@ module ModelInit =
                 | None, Some (v, e) -> v * (1.0 - e)
                 | None, None -> 0.0
 
-        [| for i in 0..(p.modelDataParams.regularParams.modelDataParams.modelInfo.numberOfSubstances - 1) -> getValue i |]
+        [| for i in 0..(numberOfSubstances - 1) -> getValue i |] |> SubstanceAmounts

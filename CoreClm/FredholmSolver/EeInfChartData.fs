@@ -1,5 +1,7 @@
 ﻿namespace FredholmSolver
 
+open Clm.ChartData
+open Clm.Substances
 open FredholmSolver.EeInfIntModel
 open System
 open FredholmSolver.Kernel
@@ -15,8 +17,8 @@ module EeInfChartData =
 
     type StatData =
         {
-            mean : double
-            stdDev : double
+            mean : Scalar
+            stdDev : Scalar
         }
 
 
@@ -31,7 +33,7 @@ module EeInfChartData =
         }
 
 
-    type ChartType =
+    type EeInfChartType =
         | PlotEeMu
         | PlotEeStdDev
         | PlotInfMu
@@ -76,32 +78,32 @@ module EeInfChartData =
 
     type ChartSliceDiffData =
         {
-            tChart : double
+            tChart : SliceTime
             progressChart : ProgressData
-            statData : EeInfStatData<double>
+            statData : EeInfStatData<SubstanceAmount>
             substanceData : SubstanceLinearData option
         }
 
 
     type ChartSliceIntData =
         {
-            epochNumber : int
+            epochNumber : EvolutionEpoch
             progress : decimal
-            statData : EeInfStatData<int64>
+            statData : EeInfStatData<MoleculeCount>
             substanceData : SubstanceIntData option
         }
 
 
     type ChartData<'I, 'S> =
         {
-            startedOn : DateTime
+            startedOn : StartedOn
             initData : 'I
             allChartData : list<'S>
         }
 
         static member create i =
             {
-                startedOn = DateTime.Now
+                startedOn = StartedOn DateTime.Now
                 initData = i
                 allChartData = []
             }
@@ -112,7 +114,7 @@ module EeInfChartData =
 
     let getLastT (cd : ChartDiffData) =
         match cd.allChartData |> List.tryHead with
-        | Some c -> c.tChart
+        | Some c -> c.tChart.value
         | None -> 0.0
         |> decimal
 
@@ -129,81 +131,86 @@ module EeInfChartData =
     type AsyncChartIntDataUpdater = AsyncUpdater<ChartInitIntData, ChartSliceIntData, ChartIntData>
 
 
-    let calculateDiffStat (md : EeInfDiffModel) (v : SubstanceLinearData) =
+    type FoodData
+        with
+
+        /// Food is counted in molecules, as the total and the invariant are.
+        member this.toMoleculeCount : MoleculeCount = MoleculeCount this.value
+
+
+    let calculateDiffStat (md : EeInfDiffModel) (v : SubstanceLinearData) : EeInfStatData<SubstanceAmount> =
         let n = md.diffModelParams.eeInfModelParams.numberOfMolecules.value
         let u = v.protocell
-        let total = md.kernelData.domain2D.integrateValues u
+        let total = (md.kernelData.domain2D.integrateValues u).value
         let inv = md.invariant v
-        let mEe, mInf = md.kernelData.domain2D.mean u
-        let sEe, sInf = md.kernelData.domain2D.stdDev u
+        let mean = md.kernelData.domain2D.mean u
+        let stdDev = md.kernelData.domain2D.stdDev u
 
         {
             eeStatData =
                 {
-                    mean = mEe
-                    stdDev = sEe
+                    mean = mean.x0
+                    stdDev = stdDev.x0
                 }
             infStatData =
                 {
-                    mean = mInf
-                    stdDev = sInf
+                    mean = mean.x1
+                    stdDev = stdDev.x1
                 }
             invariant = inv
-            total = (double n) * total
-            food = v.food
-            waste = (double n) * v.waste
+            total = SubstanceAmount ((double n) * total)
+            food = SubstanceAmount v.food
+            waste = SubstanceAmount ((double n) * v.waste)
         }
 
 
-    let calculateIntStat (md : EeInfIntModel) (v : SubstanceIntData) =
+    let calculateIntStat (md : EeInfIntModel) (v : SubstanceIntData) : EeInfStatData<MoleculeCount> =
         let n = int64 md.intModelParams.eeInfModelParams.numberOfMolecules.value
         let u = v.protocell.value
         let total = u.total()
         let inv = md.invariant v
-        let mEe, mInf = md.kernelData.domain2D.mean u
-        let sEe, sInf = md.kernelData.domain2D.stdDev u
+        let mean = md.kernelData.domain2D.mean u
+        let stdDev = md.kernelData.domain2D.stdDev u
 
         {
             eeStatData =
                 {
-                    mean = mEe
-                    stdDev = sEe
+                    mean = mean.x0
+                    stdDev = stdDev.x0
                 }
             infStatData =
                 {
-                    mean = mInf
-                    stdDev = sInf
+                    mean = mean.x1
+                    stdDev = stdDev.x1
                 }
             invariant = inv
-            total = n * total
-            food = v.food.value
-            waste = n * v.waste.value
+            total = MoleculeCount (n * total)
+            food = v.food.toMoleculeCount
+            waste = MoleculeCount (n * v.waste.value)
         }
 
 
-    let calculateIntStat2 (md : EeInfIntModel2.EeInfIntModel2) (v : EeInfIntModel2.SubstanceData) =
+    let calculateIntStat2 (md : EeInfIntModel2.EeInfIntModel2) (v : EeInfIntModel2.SubstanceData) : EeInfStatData<MoleculeCount> =
         let n = int64 md.intModelParams.eeInfModelParams.numberOfMolecules.value
         let u = v.protocell.value
         let total = u.total()
-        let inv = (md.invariant v).value
+        let inv = md.invariant v
         let mean = md.model.mean v
-        let mEe, mInf = mean.x0.value, mean.x1.value
         let stdDev = md.model.stdDev v
-        let sEe, sInf = stdDev.x0.value, stdDev.x1.value
 
         {
             eeStatData =
                 {
-                    mean = mEe
-                    stdDev = sEe
+                    mean = mean.x0
+                    stdDev = stdDev.x0
                 }
             infStatData =
                 {
-                    mean = mInf
-                    stdDev = sInf
+                    mean = mean.x1
+                    stdDev = stdDev.x1
                 }
             invariant = inv
-            total = n * total
-            food = v.food.value
-            waste = n * v.waste.value
+            total = MoleculeCount (n * total)
+            food = v.food.toMoleculeCount
+            waste = MoleculeCount (n * v.waste.value)
         }

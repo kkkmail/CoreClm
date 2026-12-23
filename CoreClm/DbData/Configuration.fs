@@ -1,16 +1,12 @@
 ﻿namespace DbData
 
 open System
-open System.Data.SQLite
-open FSharp.Data.Sql
 
 open Softellect.Sys.Retry
 open Softellect.Sys.AppSettings
 
 open Primitives.VersionInfo
 //open ClmSys.GeneralPrimitives
-open System.Data
-open System.Data.SqlClient
 open ClmSys.GeneralErrors
 open ClmSys.ClmErrors
 //open Primitives.GeneralData
@@ -23,11 +19,14 @@ module Configuration =
 
 
     [<Literal>]
-    let AppConfigFile : string = __SOURCE_DIRECTORY__ + @"\app.config"
+    let private AppConfigFile : string = __SOURCE_DIRECTORY__ + @"\app.config"
 
 
     [<Literal>]
     let ContGenConnectionStringValue = "Server=localhost;Database=" + ContGenDbName + ";Integrated Security=SSPI"
+
+
+    let private defaultContGenConnectionString = ConnectionString ContGenConnectionStringValue
 
 
     let contGenConnectionStringKey = ConfigKey "ContGenService"
@@ -36,16 +35,16 @@ module Configuration =
 
 
     /// STL's ConnectionString door refuses an empty entry, so a blank setting falls back to the default here too.
-    let private getConnectionString (fileName : FileName) connKey (defaultValue : string) =
+    let private getConnectionString (fileName : FileName) (connKey : ConfigKey) (defaultValue : ConnectionString) : ConnectionString =
         match AppSettingsProvider.tryCreate fileName with
         | Ok provider ->
             match provider.tryGetConnectionString connKey with
             | Ok (Some s) -> s
-            | _ -> ConnectionString defaultValue
-        | _ -> ConnectionString defaultValue
+            | _ -> defaultValue
+        | _ -> defaultValue
 
 
-    let private getContGenConnectionStringImpl() = getConnectionString appSettingsFile contGenConnectionStringKey ContGenConnectionStringValue
+    let private getContGenConnectionStringImpl() = getConnectionString appSettingsFile contGenConnectionStringKey defaultContGenConnectionString
 
 
     let private contGenConnectionString = Lazy<ConnectionString>(getContGenConnectionStringImpl)
@@ -142,15 +141,6 @@ module Configuration =
     //    tryRopFun mapException w
 
 
-    /// The first column of the first row a stored procedure returned, when it is an int32: the number of updated rows.
-    /// Was Softellect.Sys.DataAccess.mapIntScalar until STL dropped SQLProvider (its spec 0256).
-    let mapIntScalar (r : Common.SqlEntity[]) : int option =
-        r
-        |> Array.tryHead
-        |> Option.bind (fun e -> e.ColumnValues |> Seq.tryHead)
-        |> Option.bind (fun (_, v) -> match v with | :? Int32 as i -> Some i | _ -> None)
-
-
     ///// Binds an unsuccessful database update operation to a given continuation function.
     //let bindError f q r =
     //    match r = 1 with
@@ -163,9 +153,3 @@ module Configuration =
     //    match r = (Some 1) with
     //    | true -> Ok ()
     //    | false -> toError f q
-
-
-    /// Binds an unsuccessful single row update to an error continuation function.
-    /// Was Softellect.Sys.DataAccess.bindIntScalar until STL dropped SQLProvider (its spec 0256).
-    let bindIntScalar (f : 'Q -> 'E) (q : 'Q) (r : Common.SqlEntity[]) : Result<unit, 'E> =
-        r |> mapIntScalar |> Softellect.Sys.DataAccess.bindOptionError f q

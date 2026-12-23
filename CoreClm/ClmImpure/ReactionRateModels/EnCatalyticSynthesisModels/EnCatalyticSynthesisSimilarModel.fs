@@ -42,7 +42,7 @@ module EnCatalyticSynthesisSimilarModel =
                 rateGenerationType = t
                 rnd = rnd
             }
-            |> calculateEnSimRates
+            |> (fun i -> i.calculateEnSimRates())
 
         member _.getRates t rnd r = calculateSimRatesImpl rnd t r
         member _.inputParams = p

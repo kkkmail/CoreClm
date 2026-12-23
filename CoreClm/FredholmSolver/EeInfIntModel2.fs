@@ -21,24 +21,24 @@ module EeInfIntModel2 =
 
     type Kernel.GammaFuncValue
         with
-        member g.gammaFunc2 (d : Domain2D) =
+        member g.gammaFunc2 (d : Domain2D) : Multiplier<Point2D> =
             match g with
-            | Kernel.ScalarGamma e -> (fun _ -> e)
+            | Kernel.ScalarGamma e -> Multiplier (fun _ -> e.value)
             | Kernel.SeparableGamma e ->
-                (fun (p : Point2D) -> e.eeInfScale * (Kernel.separableFunc e.tEeInf (d.d0.pointAt p.i0).value (d.d1.pointAt p.i1).value))
+                Multiplier (fun p -> e.eeInfScale.value * (e.tEeInf.calculate ((d.d0.pointAt p.i0).value, (d.d1.pointAt p.i1).value)))
             | Kernel.SphericalGamma e ->
-                (fun (p : Point2D) -> e.scale * (e.taylorApproximation.calculate (Kernel.radius (d.d0.pointAt p.i0).value (d.d1.pointAt p.i1).value)))
+                Multiplier (fun p -> e.scale.value * (e.taylorApproximation.calculate (Kernel.radius (d.d0.pointAt p.i0) (d.d1.pointAt p.i1)).value))
 
 
     type Kernel.KaFuncValue
         with
-        member k.kaFunc2 (d : Domain2D) =
+        member k.kaFunc2 (d : Domain2D) : Multiplier<Point2D> =
             match k with
-            | Kernel.IdentityKa e -> (fun _ -> e)
+            | Kernel.IdentityKa e -> Multiplier (fun _ -> e.value)
             | Kernel.SeparableKa e ->
-                (fun (p : Point2D) -> e.eeInfScale * (Kernel.separableFunc e.tEeInf (d.d0.pointAt p.i0).value (d.d1.pointAt p.i1).value))
+                Multiplier (fun p -> e.eeInfScale.value * (e.tEeInf.calculate ((d.d0.pointAt p.i0).value, (d.d1.pointAt p.i1).value)))
             | Kernel.SphericalKa e ->
-                (fun (p : Point2D) -> e.scale * (e.taylorApproximation.calculate (Kernel.radius (d.d0.pointAt p.i0).value (d.d1.pointAt p.i1).value)))
+                Multiplier (fun p -> e.scale.value * (e.taylorApproximation.calculate (Kernel.radius (d.d0.pointAt p.i0) (d.d1.pointAt p.i1)).value))
 
 
     type Kernel.EpsFuncValue
@@ -46,6 +46,13 @@ module EeInfIntModel2 =
         member e.eps0 =
             match e with
             | Kernel.ScalarEps e0 -> e0
+
+
+    type DomainIntervals
+        with
+
+        /// The transition matrix has one row for each interval.
+        member d.toGridSize : GridSize = GridSize d.value
 
     // ==========================================
 
@@ -103,7 +110,7 @@ module EeInfIntModel2 =
 
             // TODO kk:20250411 - getU and getSymmetricIntU should be merged.
             let u =
-                (mp.intInitParams.protocellInitParams.getSymmetricIntU mp.intInitParams.uInitial.value domain).value
+                (mp.intInitParams.protocellInitParams.getSymmetricIntU mp.intInitParams.uInitial domain).value
                 |> Array.mapi (fun i v -> v |> Array.mapi (fun j e -> { x = { i0 = GridIndex i; i1 = GridIndex j }; value = e}))
                 |> Array.concat
                 |> SparseArray.create
@@ -113,12 +120,10 @@ module EeInfIntModel2 =
             // TODO kk:20250325 - Tridiagonal matrices need to be updated to use different probabilities in different directions.
             let a = (1.0 - e0)
 
-            let gammaFunc = mp.eeInfModelParams.gammaFuncValue.gammaFunc2 domain
-            let gamma : Multiplier<Point2D> = Multiplier gammaFunc
+            let gamma = mp.eeInfModelParams.gammaFuncValue.gammaFunc2 domain
             // let kaFunc0 = mp.eeInfModelParams.kernelParams.kaFuncValue.kaFunc domain
-            let kaFunc = kpScaled.kaFuncValue.kaFunc2 domain
-            let multiplier : Multiplier<Point2D> = Multiplier kaFunc
-            let evolutionMatrix : SparseMatrix<Point2D, double> = createTridiagonalMatrix2D BoundaryConfig.ProportionalScaling (GridSize d.value) (TransitionProbability a)
+            let multiplier = kpScaled.kaFuncValue.kaFunc2 domain
+            let evolutionMatrix : SparseMatrix<Point2D, double> = createTridiagonalMatrix2D BoundaryConfig.ProportionalScaling d.toGridSize (TransitionProbability a)
 
             let model =
                 {
@@ -129,7 +134,7 @@ module EeInfIntModel2 =
                         }
 
                     decay = gamma
-                    recyclingRate = RecyclingRate mp.eeInfModelParams.recyclingRate.value
+                    recyclingRate = mp.eeInfModelParams.recyclingRate
                     numberOfMolecules = n
                     converter = conversionParameters2D domain
                 }

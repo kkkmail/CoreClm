@@ -2,6 +2,7 @@
 
 open ClmSys.SolverRunnerPrimitives
 open Clm.CalculationData
+open Clm.Substances
 open ModelParams
 open ClmSys.ContGenPrimitives
 open Softellect.DistributedProcessing.Primitives.Common
@@ -9,7 +10,7 @@ open Softellect.DistributedProcessing.Primitives.Common
 module ClmData =
 
     /// Treat all values of u less than this as zero.
-    let correctionValue = 1.0e-12
+    let private negativeValuesCorrector : NegativeValuesCorrectorType = UseNonNegative 1.0e-12
 
 
     /// That's 'I in the type signature.
@@ -26,7 +27,7 @@ module ClmData =
         {
             derivativeCalculator : DerivativeCalculator
             evolutionTime : EvolutionTime
-            initialValues : double[]
+            initialValues : SubstanceAmounts
             // Add information about chartLabels.
         }
 
@@ -40,7 +41,7 @@ module ClmData =
             {
                 stepSize = OdeStepSize 0.0
                 absoluteTolerance = AbsoluteTolerance.defaultValue
-                odeSolverType = OdePack (Bdf, ChordWithDiagonalJacobian, UseNonNegative correctionValue)
+                odeSolverType = OdePack (Bdf, ChordWithDiagonalJacobian, negativeValuesCorrector)
                 derivative = d.derivativeCalculator
             }
 
@@ -59,6 +60,4 @@ module ClmData =
 
     /// That's 'C in the type signature.
     type ClmChartData =
-        {
-            d : int
-        }
+        | NoClmChartData

@@ -4,6 +4,7 @@ open FredholmSolver.Primitives
 open FredholmSolver.Kernel
 open FredholmSolver.Common
 open Softellect.Math.Primitives
+open Softellect.Math.Evolution
 open Softellect.Math.Models
 
 module EeInfIntModel =
@@ -31,27 +32,26 @@ module EeInfIntModel =
             intModelParams : EeInfIntModelParams // To keep all params used to create a model.
         }
 
-        member private md.unpack() =
-            let p = md.intModelParams.eeInfModelParams
-            md.kernelData, md.gamma, p.numberOfMolecules.value, p.recyclingRate.value
+
 
         member md.modelString = md.intModelParams.modelString
 
         /// Calculates a new state of the system after one epoch.
         /// !!! This is different from a derivative above, which calculates the "difference" between states !!!
-        member md.evolve (p : PoissonSampler) (x : SubstanceIntData) =
+        member md.evolve (p : Primitives.PoissonSampler) (x : SubstanceIntData) =
             let f = x.food.value
             let w = x.waste.value
             let u = x.protocell.value
-            let k, _, n, _ = md.unpack()
+            let k = md.kernelData
+            let n = md.intModelParams.eeInfModelParams.numberOfMolecules.value
             let s = p.sampler
             let useParallel = md.intModelParams.solutionMethodParams.useParallel
 
             // If the amount of food falls below zero, then treat it as exact zero until enough waste is recycled.
-            let r = md.intModelParams.eeInfModelParams.recyclingRate.evolve s w
+            let r = (md.intModelParams.eeInfModelParams.recyclingRate.evolve s x.waste).value
             let gamma_u = md.gamma.evolve s u
             let int_gamma_u = gamma_u.total()
-            let f_n = (pown (double (max f 0L)) n)
+            let f_n = Scalar (pown (double (max f 0L)) n)
             let int_k_u = k.evolve useParallel p f_n u
             let int_int_k_u = int_k_u.total()
 
@@ -71,8 +71,8 @@ module EeInfIntModel =
                 // We get here if the food is getting eaten too fast.
                 // Here is what we do:
                 //   1. Adjust f_n.
-                let c = (double int_int_k_u) / f_n
-                let f_n1 = max (min (((double f) + (double r) * (double n)) / (c * (double n))) f_n) 0.0
+                let c = (double int_int_k_u) / f_n.value
+                let f_n1 = Scalar (max (min (((double f) + (double r) * (double n)) / (c * (double n))) f_n.value) 0.0)
 
                 //   2. Recalculate df and du.
                 let int_k_u = k.evolve useParallel p f_n1 u
@@ -88,7 +88,7 @@ module EeInfIntModel =
                 let retVal =  { food = f1; waste = w1; protocell = u1 }
                 retVal
 
-        member md.invariant (x : SubstanceIntData) =
+        member md.invariant (x : SubstanceIntData) : MoleculeCount =
             let f = x.food.value
             let w = x.waste.value
             let u = x.protocell.value
@@ -96,7 +96,7 @@ module EeInfIntModel =
 
             let int_u = u.total()
             let inv = (int64 n) * (int_u + w) + f
-            inv
+            MoleculeCount inv
 
         static member create (mp : EeInfIntModelParams) : EeInfIntModel =
             let totalMolecules = mp.intInitParams.totalMolecules.value
@@ -112,7 +112,7 @@ module EeInfIntModel =
 
             let f = totalMolecules - (int64 n) * mp.intInitParams.uInitial.value |> FoodData
             let w = 0L |> WasteData
-            let u = mp.intInitParams.protocellInitParams.getIntU mp.intInitParams.uInitial.value k.domain2D |> ProtocellIntData
+            let u = mp.intInitParams.protocellInitParams.getIntU mp.intInitParams.uInitial k.domain2D |> ProtocellIntData
 
             {
                 kernelData = k

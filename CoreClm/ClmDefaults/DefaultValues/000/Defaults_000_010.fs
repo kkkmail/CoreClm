@@ -5,11 +5,12 @@ open Clm.ModelParams
 open ClmDefaults.DefaultValuesExt
 open Clm.Distributions
 open ClmSys.ContGenPrimitives
+open ClmSys.DistributionData
 open Clm.ReactionRatesBase
 
 module Defaults_000_010 =
 
-    let ns =
+    let private ns =
         [
             (0L,  10)
             (1L,   5)
@@ -20,25 +21,26 @@ module Defaults_000_010 =
             (6L, 200)
             (7L,   0)
         ]
+        |> List.map (fun (n, s) -> DefaultValueOffset n, DistributionThreshold ((double s) / 1_000_000.0))
 
 
-    let getDefaultValue (n, s) =
-        let clmDefaultValueId = (10_000L + n) |> ClmDefaultValueId
+    let private getDefaultValue (n : DefaultValueOffset, s : DistributionThreshold) : ClmDefaultValue =
+        let clmDefaultValueId = ClmDefaultValueId 10_000L + n
         let description = None
         let catRateGenType = ByEnantiomerPairs DistrBased
         let successNumberType = RandomValueBased
 
         let defaultRateParams =
             //===========================================================
-            let wasteRecyclingParam = ReactionRateProviderParams.defaultWasteRecyclingParam 0.1
+            let wasteRecyclingParam = ReactionRateProviderParams.defaultWasteRecyclingParam (ReactionRate 0.1)
             //===========================================================
-            let synthParam = ReactionRateProviderParams.defaultSynthRndParamImpl (Some 0.001, None)
-            let catSynthRndParam = (synthParam, (Some ((double s) / 1_000_000.0)), 100_000.0)
-            let catSynthParam = ReactionRateProviderParams.defaultCatSynthSimParam catSynthRndParam (Some 0.20) catRateGenType
+            let synthParam = ReactionRateProviderParams.defaultSynthRndParamImpl (Some (RateScale 0.001), None)
+            let catSynthRndParam = (synthParam, Some s, RateMultiplier 100_000.0)
+            let catSynthParam = ReactionRateProviderParams.defaultCatSynthSimParam catSynthRndParam (Some (DistributionThreshold 0.20)) catRateGenType
             //===========================================================
-            let destrParam = ReactionRateProviderParams.defaultDestrRndParamImpl (Some 0.001, None)
+            let destrParam = ReactionRateProviderParams.defaultDestrRndParamImpl (Some (RateScale 0.001), None)
             //===========================================================
-            let ligParam = ReactionRateProviderParams.defaultLigRndParamImpl (1.0, 1.0)
+            let ligParam = ReactionRateProviderParams.defaultLigRndParamImpl (RateScale 1.0, RateScale 1.0)
             //===========================================================
             let rates =
                 [
@@ -63,3 +65,6 @@ module Defaults_000_010 =
             defaultRateParams = defaultRateParams
             description = description
         }
+
+
+    let defaultValues_000_010 : list<ClmDefaultValue> = ns |> List.map getDefaultValue

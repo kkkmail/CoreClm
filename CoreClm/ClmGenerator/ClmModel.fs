@@ -19,14 +19,16 @@ open ClmImpure.RateProvider
 open ClmSys.ContGenPrimitives
 open ClmSys.GeneralErrors
 open ClmSys.ClmErrors
+open ClmSys.ModelPrimitives
 open Softellect.Sys.Primitives
+open Softellect.Sys.Errors
 
 module ClmModel =
 
     type ClmModel (modelParams : ModelGenerationParams, modelDataId : ModelDataId, clmTaskId : ClmTaskId) =
         let rnd = RandomValueGetter.create modelParams.seedValue
         let generationType = RandomChoice
-        let reactionShift = reactionShift modelParams.updateFuncType
+        let reactionShift = modelParams.updateFuncType.reactionShift
         let seedValue = rnd.seed
 
         let rrp =
@@ -46,16 +48,18 @@ module ClmModel =
         let rateProvider = ReactionRateProvider (rrp, si, modelParams.dictionaryUpdateType)
         let bf = RateGenerationData.create rnd generationType rateProvider si modelParams.successNumberType modelParams.collisionData
 
+        let numberOfSubstances = NumberOfSubstances si.allSubst.Length
+
         let modelInfo =
             {
-                versionNumber = modelParams.versionNumber
+                versionNumber = modelParams.versionNumber.value
                 modelDataId = modelDataId
-                numberOfSubstances = si.allSubst.Length
+                numberOfSubstances = numberOfSubstances.value
                 numberOfAminoAcids = modelParams.taskDetails.numberOfAminoAcids
                 maxPeptideLength = modelParams.taskDetails.maxPeptideLength
-                seedValue = seedValue
+                seedValue = seedValue.value
                 clmDefaultValueId = modelParams.taskDetails.clmDefaultValueId
-                description = modelParams.description
+                description = modelParams.description |> Option.map _.value
             }
 
         let noOfRawReactions n = bf.noOfRawReactions n
@@ -67,6 +71,11 @@ module ClmModel =
             |> List.concat
             |> List.distinct
 
+        let noOfReactions =
+            allReac
+            |> List.groupBy (fun r -> r.name)
+            |> List.map (fun (n, l) -> (n, int64 l.Length |> ReactionCount))
+
         let kW = (SedimentationAllReaction |> SedimentationAll |> rateProvider.getRates generationType rnd).forwardRate
 
         let allReacMap =
@@ -74,11 +83,11 @@ module ClmModel =
             |> List.map (fun e -> e, e.fullName)
             |> Map.ofList
 
-        let substToString s = si.allNamesMap.[s]
+        let substToString s = si.allNamesMap.[s].value
         let reactToString r = allReacMap.[r]
-        let lstToString (l : list<Substance * int>) =
+        let lstToString (l : list<Substance * Multiplicity>) =
             l
-            |> List.map (fun (s, n) -> (if n = 1 then "" else n.ToString() + " ") + (substToString s))
+            |> List.map (fun (s, Multiplicity n) -> (if n = 1 then "" else n.ToString() + " ") + (substToString s))
             |> String.concat " + "
 
         let xName = "x"
@@ -89,19 +98,20 @@ module ClmModel =
 
         let coeffSedAllName = "kW"
 
-        let substComment (s : Substance) shift = shift + "    // " + (si.allInd.[s]).ToString() + " - " + (substToString s) + Nl
-        let x (s : Substance) = xName + ".[" + (si.allInd.[s]).ToString() + "]"
-        let d (s : Substance) = dName + "" + (si.allInd.[s]).ToString()
+        let indexToString (s : Substance) = si.allInd.[s].value.ToString()
+        let substComment (s : Substance) shift = shift + "    // " + (indexToString s) + " - " + (substToString s) + Nl
+        let x (s : Substance) = xName + ".[" + (indexToString s) + "]"
+        let d (s : Substance) = dName + "" + (indexToString s)
 
-        let rate (l : list<Substance * int>) (ReactionRate r) =
+        let rate (l : list<Substance * Multiplicity>) (ReactionRate r) =
             let toPown s n =
                 match n with
                 | 0 -> "1.0"
                 | 1 -> x s
                 | _ -> "(pown " + (x s) + " " + n.ToString() + ")"
 
-            let a = l |> List.fold(fun acc (s, n) -> acc + (if acc <> "" then " * " else "") + (toPown s n)) ""
-            (r.ToString() |> toFloat) + " * " + a + " // " + (lstToString l)
+            let a = l |> List.fold(fun acc (s, Multiplicity n) -> acc + (if acc <> "" then " * " else "") + (toPown s n)) ""
+            r.toFSharpCode + " * " + a + " // " + (lstToString l)
 
         let toMult i =
             match i with
@@ -111,7 +121,7 @@ module ClmModel =
         let processReaction (r : AnyReaction) : list<Substance * string> =
             let update i o r f rc : list<Substance * string> =
                 let catalysts =
-                    (o |> List.map (fun (s, n) -> s, -n)) @ i
+                    (o |> List.map (fun (s, Multiplicity n) -> s, -n)) @ (i |> List.map (fun (s, Multiplicity n) -> s, n))
                     |> List.groupBy (fun (s, _) -> s)
                     |> List.map (fun (s, e) -> (s, e |> List.fold (fun acc (_, n) -> acc + n) 0))
                     |> List.filter (fun (_, n) -> n = 0)
@@ -124,13 +134,13 @@ module ClmModel =
                 (
                     i
                     |> List.filter (fun (s, _) -> catalysts.Contains s |> not)
-                    |> List.map (fun (s, n) -> (s, (totalShift + iSign + (toMult n) + fwd + " | " + rc + Nl)))
+                    |> List.map (fun (s, Multiplicity n) -> (s, (totalShift + iSign + (toMult n) + fwd + " | " + rc + Nl)))
                 )
                 @
                 (
                     o
                     |> List.filter (fun (s, _) -> catalysts.Contains s |> not)
-                    |> List.map (fun (s, n) -> (s, (totalShift + oSign + (toMult n) + fwd+ " | " + rc + Nl)))
+                    |> List.map (fun (s, Multiplicity n) -> (s, (totalShift + oSign + (toMult n) + fwd+ " | " + rc + Nl)))
                 )
 
             let rc = reactToString r
@@ -146,7 +156,7 @@ module ClmModel =
         let generateTotals () =
             let g a =
                 si.allSubst
-                |> List.map (fun s -> match s.noOfAminoAcid a with | Some i -> Some (s, i) | None -> None)
+                |> List.map (fun s -> match s.noOfAminoAcid a with | Some (ResidueCount i) -> Some (s, i) | None -> None)
                 |> List.choose id
                 |> List.map (fun (s, i) -> "                    " + (toMult i) + (x s) + " // " + (substToString s))
 
@@ -183,7 +193,7 @@ module ClmModel =
             x +
             Nl + "        |]" + Nl + "        |> Array.sum" + Nl
 
-        let modelDataParamsWithExtraData : ModelDataParamsWithExtraData =
+        let modelDataParamsWithExtraData : ModelDataParamsWithExtraData<ChiralTotal> =
             {
                 regularParams =
                     {
@@ -195,20 +205,10 @@ module ClmModel =
                                 dictionaryUpdateType = modelParams.dictionaryUpdateType
                             }
                         allSubstData =
-                            {
-                                allSubst = si.allSubst
-                                allInd = si.allInd
-                                allRawReactions = ReactionName.all |> List.map (fun n -> n, noOfRawReactions n)
-                                allReactions = allReac |> List.groupBy (fun r -> r.name) |> List.map (fun (n, l) -> (n, int64 l.Length))
-                            }
+                            AllSubstData.create si.allSubst si.allInd (ReactionName.all |> List.map (fun n -> n, noOfRawReactions n)) noOfReactions
                     }
 
-                funcParams =
-                    {
-                        getTotals = fun _ -> [||]
-                        getTotalSubst = fun _ -> 0.0
-                        getDerivative = fun _ -> [||]
-                    }
+                funcParams = ModelDataFuncParams.create (fun _ -> [||]) (fun _ -> SubstanceAmount 0.0) (fun _ -> SubstanceDerivatives [||])
             }
 
         let generate() =
@@ -257,6 +257,7 @@ module ClmModel =
             let coeffSedAllCode =
                 match kW with
                 | Some (ReactionRate k) ->
+                    // A whole-number rate gives "1 / 152.0", which does not compile. The text stays the original one (STL spec 0256 .manual/009, R5).
                     "    let " + coeffSedAllName + " = " + k.ToString() + " / " + (si.allSubst.Length - 1).ToString() + ".0" + Nl
                 | None -> String.Empty
 
@@ -372,13 +373,13 @@ module ClmModel =
 
 
             let paramCode =
-                "    let seedValue = " + seedValue.ToString() + Nl +
-                "    let clmDefaultValueId = ClmDefaultValueId " + (modelParams.taskDetails.clmDefaultValueId.ToString()) + Nl +
+                "    let seedValue = " + seedValue.value.toFSharpCode + Nl +
+                "    let clmDefaultValueId = " + modelParams.taskDetails.clmDefaultValueId.toFSharpCode + Nl +
                 "    let numberOfAminoAcids = NumberOfAminoAcids." + (modelParams.taskDetails.numberOfAminoAcids.ToString()) + Nl +
                 "    let maxPeptideLength = MaxPeptideLength." + (modelParams.taskDetails.maxPeptideLength.ToString()) + Nl +
-                "    let numberOfSubstances = " + (si.allSubst.Length).ToString() + Nl +
-                "    let description = " + (stringOptFSharpString modelParams.description) + Nl +
-                generateSubst() +
+                "    let numberOfSubstances = " + numberOfSubstances.value.toFSharpCode + Nl +
+                "    let description = " + (modelParams.description.toLiteralFSharpCode (fun e -> e.value.toFSharpCode)) + Nl +
+                generateSubst().value +
                 coeffSedAllCode
 
 
@@ -403,27 +404,26 @@ module ClmModel =
             ]
             @ updateCode
             @ [ modelDataParamsCode ]
+            |> List.map FSharpCode
 
 
-        let generateAndSave fno =
+        let generateAndSave (fno : FileName option) =
             try
 //                printfn "generateAndSave: Generating..."
                 let s = generate()
 
-                let fileName =
-                    ModelDataFolder +
-                    (fno |> Option.defaultValue DefaultModelDataFile) +
-                    ".fs"
+                let modelDataFile = fno |> Option.defaultValue (FileName DefaultModelDataFile)
+                let fileName = ModelDataFolder + modelDataFile.value + ".fs"
 
 //                printfn "generateAndSave: Writing..."
-                File.WriteAllLines(fileName, s)
+                File.WriteAllLines(fileName, s |> List.map (fun e -> e.value))
 //                printfn "Done."
 
                 Ok s
             with
             | e ->
                 printfn $"generateAndSave: Exception occurred: %A{e}"
-                e |> WriteFileExn |> FileErr |> Error
+                e |> WriteFileExn |> ClmFileErr |> Error
 
 
         let getModelDataImpl clmTaskId =
@@ -456,10 +456,7 @@ module ClmModel =
                                         ReactionName.all
                                         |> List.map (fun n -> n, noOfRawReactions n)
 
-                                    allReactions =
-                                        allReac
-                                        |> List.groupBy (fun r -> r.name)
-                                        |> List.map (fun (n, l) -> (n, int64 l.Length))
+                                    allReactions = noOfReactions
                                 }
                         }
                 }
@@ -468,5 +465,8 @@ module ClmModel =
 
         member model.allSubstances = si.allSubst
         member model.allReactions = allReac
-        member model.generateCode fno = generateAndSave fno
+
+        /// Writes the generated source under ModelDataFolder and answers it. The name has no extension.
+        member model.generateCode (fno : FileName option) : Result<list<FSharpCode>, ClmError> = generateAndSave fno
+
         member model.getModelData() = getModelDataImpl clmTaskId
