@@ -340,29 +340,35 @@ module Kernel =
         member ta.comparisonFactors (scaleValue : 'Scale -> double) = Array.concat [| [| scaleValue ta.scale |];  ta.taylorApproximation.comparisonFactors |]
 
 
-    /// Uses: x1 = xScale * (x - x0) and y1 = yScale * (y - y0) in Taylor expansion.
+    /// The coefficients of a 2D Taylor expansion.
     ///
     /// Each sub-array should contain the coefficients for all terms of a particular total order.
     /// For example, if the highest order is 2, coefficients should be initialized as
     /// [| [|a00|]; [|a10; a01|]; [|a20; a11; a02|] |],
     /// where a20 is the coefficient of x^2, a11 of x * y, etc.
     /// Note that the binomial coefficient is not included in the coefficients.
-    [<NumericCarrier("the centre, the scales and the coefficients of the expansion")>]
+    type TaylorCoefficients2D =
+        | TaylorCoefficients2D of double[][]
+
+        member this.value = let (TaylorCoefficients2D v) = this in v
+
+
+    /// Uses: x1 = xScale * (x - x0) and y1 = yScale * (y - y0) in Taylor expansion.
     type TaylorApproximation2D =
         {
-            x0 : double
-            y0 : double
-            xScale : double
-            yScale : double
-            coefficients : double[][]
+            x0 : Scalar
+            y0 : Scalar
+            xScale : Scalar
+            yScale : Scalar
+            coefficients : TaylorCoefficients2D
         }
 
-        member ta.calculate (x, y) =
-            let x1 = ta.xScale * (x - ta.x0)
-            let y1 = ta.yScale * (y - ta.y0)
+        member ta.calculate (x : Scalar, y : Scalar) : Scalar =
+            let x1 = (ta.xScale * (x - ta.x0)).value
+            let y1 = (ta.yScale * (y - ta.y0)).value
 
             let retVal =
-                ta.coefficients
+                ta.coefficients.value
                 |> Array.mapi (fun i row ->
                     row
                     |> Array.mapi (fun j e ->
@@ -371,9 +377,9 @@ module Kernel =
                 |> Array.concat
                 |> Array.sum
 
-            retVal
+            Scalar retVal
 
-        member ta.comparisonFactors = [| ta.x0; ta.xScale; ta.y0; ta.yScale |]
+        member ta.comparisonFactors = [| ta.x0.value; ta.xScale.value; ta.y0.value; ta.yScale.value |]
 
 
     /// Separate Taylor approximations for ee and inf spaces.

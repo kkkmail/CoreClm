@@ -68,13 +68,12 @@ module ModelParams =
         }
 
 
-    [<ElevationBoundary(nameof ContractBoundary, Distributions.GeneratedModelSource)>]
     type AllSubstData =
         {
             allSubst : list<Substance>
             allInd : SubstanceMap
-            allRawReactions : list<ReactionName * int64>
-            allReactions : list<ReactionName * int64>
+            [<ElevationBoundary(nameof ContractBoundary, Distributions.GeneratedModelSource)>] allRawReactions : list<ReactionName * int64>
+            [<ElevationBoundary(nameof ContractBoundary, Distributions.GeneratedModelSource)>] allReactions : list<ReactionName * int64>
         }
 
         member d.rawReactionCounts() : list<ReactionName * ReactionCount> = d.allRawReactions |> List.map (fun (n, c) -> n, ReactionCount c)
@@ -115,13 +114,16 @@ module ModelParams =
         }
 
 
+    [<Literal>]
+    let private GeneratedModelFunction = "a function of the generated model source, which the operator keeps out of the elevation rules, takes and answers plain numbers"
+
+
     /// 'Total is what getTotals answers for one amino acid: ChiralTotal, or the pair of plain numbers of the generated source.
-    [<ElevationBoundary(nameof ContractBoundary, "the functions of the generated model source, which the operator keeps out of the elevation rules, take and answer plain arrays")>]
     type ModelDataFuncParams<'Total> =
         {
-            getTotals : array<double> -> array<'Total>
-            getTotalSubst : array<double> -> double
-            getDerivative : array<double> -> array<double>
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelFunction)>] getTotals : array<double> -> array<'Total>
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelFunction)>] getTotalSubst : array<double> -> double
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelFunction)>] getDerivative : array<double> -> array<double>
         }
 
         static member create

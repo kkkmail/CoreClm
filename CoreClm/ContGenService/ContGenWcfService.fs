@@ -9,6 +9,7 @@ open ClmSys.ClmErrors
 open ClmSys.ContGenErrors
 open ContGen.ModelRunner
 open ContGenServiceInfo.ServiceInfo
+open ContGenServiceInfo.ContGenWcfCarrier
 open ContGenService.SvcCommandLine
 
 module ContGenWcfService =
@@ -36,18 +37,16 @@ module ContGenWcfService =
         | Error e -> Error e
 
 
-    type ContGenWcfService() =
-        let toCancelRunQueueError f = f |> TryCancelRunQueueWcfErr |> ContGenServiceErr
-        let toRequestResultsError f = f |> TryRequestResultsWcfErr |> ContGenServiceErr
-        let toResetError f = f |> TryResetWcfErr |> ContGenServiceErr
-        let tryCancelRunQueue (q, c) = modelRunner.Value |> Rop.bind (fun e -> e.tryCancelRunQueue q c)
-        let tryRequestResults (q, c) = modelRunner.Value |> Rop.bind (fun e -> e.tryRequestResults q c)
+    /// What the service does for its administration; ContGenWcfCarrier.ContGenWcfService puts it on the wire.
+    type ContGenServiceImpl() =
+        let tryCancelRunQueue q c = modelRunner.Value |> Rop.bind (fun e -> e.tryCancelRunQueue q c)
+        let tryRequestResults q c = modelRunner.Value |> Rop.bind (fun e -> e.tryRequestResults q c)
         let tryReset q = modelRunner.Value |> Rop.bind (fun e -> e.tryReset q)
 
-        interface IContGenWcfService with
-            member _.tryCancelRunQueue b = tryReply tryCancelRunQueue toCancelRunQueueError b
-            member _.tryRequestResults b = tryReply tryRequestResults toRequestResultsError b
-            member _.tryReset b = tryReply tryReset toResetError b
+        interface IContGenService with
+            member _.tryCancelRunQueue q c = tryCancelRunQueue q c
+            member _.tryRequestResults q c = tryRequestResults q c
+            member _.tryReset q = tryReset q
 
 
     type ContGenWcfServiceImpl = WcfService<ContGenWcfService, IContGenWcfService, ContGenServiceData>

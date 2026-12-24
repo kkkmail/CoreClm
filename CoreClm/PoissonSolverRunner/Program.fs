@@ -70,46 +70,52 @@ module Program =
         |> Some
 
 
+    type CommandLineArgs with
+
+        member private commandLineArgs.runSolver () : ProcessExitCode =
+            let retVal : ProcessExitCode =
+                try
+                    let chartGenerator : ResultGenerator<PoissonSolverData, SubstanceIntData, PoissonChartData> =
+                        {
+                            getResultData = fun d t x ->
+                                let chartMod = d.initialData.evolutionParam.chartInterval
+                                getChartSliceData d.model d.initialData.evolutionParam.noOfEpochs chartMod x t.toEvolutionEpoch
+                            generateResults = fun q d _ c -> getCharts q d c
+                            generateDetailedResults = fun _ _ _ _ -> None
+                        }
+
+                    let getUserProxy (solverData : PoissonSolverData) : SolverRunnerUserProxy<PoissonSolverData, PoissonProgressData, SubstanceIntData, PoissonChartData> =
+                        let solverRunner = solverData.solverRunner
+
+                        let solverProxy : SolverProxy<PoissonSolverData, PoissonProgressData, SubstanceIntData> =
+                            {
+                                getInitialData = _.getInitialData()
+                                getProgressData = None
+                                getInvariant = fun d _ x ->
+                                    (double (d.model.invariant x).value) / (double d.model.intModelParams.intInitParams.totalMolecules.value) |> RelativeInvariant
+                                getOptionalFolder = fun _ _ -> None
+                            }
+
+                        {
+                            solverRunner = solverRunner
+                            solverProxy = solverProxy
+                            resultGenerator = chartGenerator
+                        }
+
+                    // Call solverRunnerMain<'D, 'P, 'X, 'C>
+                    printfn "Calling solverRunnerMain..."
+                    solverRunnerMain<PoissonSolverData, PoissonProgressData, SubstanceIntData, PoissonChartData> poissonSolverId getUserProxy commandLineArgs
+                with
+                | e ->
+                    Console.WriteLine($"Exception: %A{e}.")
+                    ProcessExitCode CriticalError
+
+            // Console.ReadLine() |> ignore
+            retVal
+
+
     [<ElevationBoundary(nameof IoBoundary, "the process entry point: argv in, exit code out, per the .NET contract")>]
     [<EntryPoint>]
     let main (argv : string[]) : int =
         let commandLineArgs = CommandLineArgs argv
-        let retVal : ProcessExitCode =
-            try
-                let chartGenerator : ResultGenerator<PoissonSolverData, SubstanceIntData, PoissonChartData> =
-                    {
-                        getResultData = fun d t x ->
-                            let chartMod = d.initialData.evolutionParam.chartInterval
-                            getChartSliceData d.model d.initialData.evolutionParam.noOfEpochs chartMod x t.toEvolutionEpoch
-                        generateResults = fun q d _ c -> getCharts q d c
-                        generateDetailedResults = fun _ _ _ _ -> None
-                    }
-
-                let getUserProxy (solverData : PoissonSolverData) : SolverRunnerUserProxy<PoissonSolverData, PoissonProgressData, SubstanceIntData, PoissonChartData> =
-                    let solverRunner = solverData.solverRunner
-
-                    let solverProxy : SolverProxy<PoissonSolverData, PoissonProgressData, SubstanceIntData> =
-                        {
-                            getInitialData = _.getInitialData()
-                            getProgressData = None
-                            getInvariant = fun d _ x ->
-                                (double (d.model.invariant x).value) / (double d.model.intModelParams.intInitParams.totalMolecules.value) |> RelativeInvariant
-                            getOptionalFolder = fun _ _ -> None
-                        }
-
-                    {
-                        solverRunner = solverRunner
-                        solverProxy = solverProxy
-                        resultGenerator = chartGenerator
-                    }
-
-                // Call solverRunnerMain<'D, 'P, 'X, 'C>
-                printfn "Calling solverRunnerMain..."
-                solverRunnerMain<PoissonSolverData, PoissonProgressData, SubstanceIntData, PoissonChartData> poissonSolverId getUserProxy commandLineArgs
-            with
-            | e ->
-                Console.WriteLine($"Exception: %A{e}.")
-                ProcessExitCode CriticalError
-
-        // Console.ReadLine() |> ignore
-        retVal.value
+        commandLineArgs.runSolver().value

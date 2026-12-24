@@ -72,7 +72,7 @@
     <PackageVersion Include="Softellect.DistributedProcessing.SolverRunner" Version="$(SoftellectDpVersion)" />
 
     <!-- An external sibling's package, from ../Packages or nuget.org, not ours to version; the version STL pins. -->
-    <PackageVersion Include="Softellect.OdePackInterop" Version="10.0.405.30" />
+    <PackageVersion Include="Softellect.OdePackInterop" Version="10.1.405.31" />
 
     <!-- Third party. -->
     <!-- For a C# project only: every F# project gets this same version from the SDK (Directory.Build.props). -->

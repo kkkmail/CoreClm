@@ -692,7 +692,6 @@ module Substances =
 
 
     /// The amount of every substance, by SubstanceIndex: the vector the ODE solver integrates.
-    [<Softellect.Sys.NumericCarrier("the ODE state vector: its elements are the solver's numbers, read by the derivative kernel")>]
     type SubstanceAmounts =
         | SubstanceAmounts of double[]
 
@@ -706,7 +705,6 @@ module Substances =
 
 
     /// The time derivative of every substance amount, by SubstanceIndex.
-    [<Softellect.Sys.NumericCarrier("the ODE derivative vector: its elements are the solver's numbers, written by the derivative kernel")>]
     type SubstanceDerivatives =
         | SubstanceDerivatives of double[]
 

@@ -159,12 +159,11 @@ module Distributions =
 
 
     /// The typed readers of this and the other such records are methods, because Json.NET would store a property beside the fields.
-    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type DistributionParams =
         {
-            threshold : double option
-            scale : double option
-            shift : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] threshold : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] scale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] shift : double option
         }
 
         member p.thresholdOpt() : DistributionThreshold option = p.threshold |> Option.map DistributionThreshold

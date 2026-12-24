@@ -1,5 +1,5 @@
 name: clm-test-build
-description: "MSBuild CoreClm/ClmTests/ClmTests.fsproj Release x64 with -restore, which builds Clm, Model, DbData, Clm.Db, ClmSys and Primitives with it; ASG runs a gate command without a shell, so one project is the whole command. Needs no database."
+description: "MSBuild CoreClm/ClmTests/ClmTests.fsproj Release x64 with -restore, which builds Clm, ContGenServiceInfo, Model, DbData, Clm.Db, ClmSys and Primitives with it; ASG runs a gate command without a shell, so one project is the whole command. Needs no database."
 kind: command
 phase: build
 qualifier: build
@@ -14,6 +14,7 @@ applies_to:
   - paths:
       - "CoreClm/ClmTests/**"
       - "CoreClm/Clm/**"
+      - "CoreClm/ContGenServiceInfo/**"
       - "CoreClm/Model/**"
       - "CoreClm/DbData/**"
       - "CoreClm/Clm.Db/**"

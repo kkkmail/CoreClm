@@ -6,7 +6,6 @@ open SsaPrimitives
 module TauLeaping =
 
     /// The multiplicity of every species on one side of a reaction, by SubstanceIndex.
-    [<Softellect.Sys.NumericCarrier("the stoichiometric coefficients the simulation loop reads by index")>]
     type SpeciesMultiplicities =
         | SpeciesMultiplicities of int[]
 

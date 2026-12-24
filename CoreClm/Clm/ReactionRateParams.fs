@@ -38,12 +38,11 @@ module ReactionRateParams =
         static member create (rate : ReactionRate) : WasteRecyclingParam = { wasteRecyclingRate = rate.value }
 
 
-    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type SynthesisRandomParam =
         {
             synthesisDistribution : Distribution
-            forwardScale : double option
-            backwardScale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] forwardScale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] backwardScale : double option
         }
 
         member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
@@ -61,12 +60,11 @@ module ReactionRateParams =
         | SynthRndParam of SynthesisRandomParam
 
 
-    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type SugarSynthesisRandomParam =
         {
             sugarSynthesisDistribution : Distribution
-            forwardScale : double option
-            backwardScale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] forwardScale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] backwardScale : double option
         }
 
         member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
@@ -141,12 +139,11 @@ module ReactionRateParams =
         | AcCatSynthSimParam of AcCatalyticSynthesisSimilarParam
 
 
-    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type DestructionRandomParam =
         {
             destructionDistribution : Distribution
-            forwardScale : double option
-            backwardScale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] forwardScale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] backwardScale : double option
         }
 
         member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
@@ -234,12 +231,11 @@ module ReactionRateParams =
             }
 
 
-    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type SedimentationDirectRandomParam =
         {
             sedDirRatesEeParam : SedDirRatesEeParam
             sedDirDistribution : Distribution
-            forwardScale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] forwardScale : double option
         }
 
         member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
@@ -283,11 +279,10 @@ module ReactionRateParams =
         | SedDirSimParam of SedimentationDirectSimilarParam
 
 
-    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type SedimentationAllRandomParam =
         {
             sedimentationAllDistribution : Distribution
-            forwardScale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] forwardScale : double option
         }
 
         member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
@@ -303,12 +298,11 @@ module ReactionRateParams =
         | SedAllRndParam of SedimentationAllRandomParam
 
 
-    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type LigationRandomParam =
         {
             ligationDistribution : Distribution
-            forwardScale : double option
-            backwardScale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] forwardScale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] backwardScale : double option
         }
 
         member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale
@@ -402,11 +396,10 @@ module ReactionRateParams =
         | AcBkwCatLigSimParam of AcBkwCatalyticLigationSimilarParam
 
 
-    [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>]
     type RacemizationRandomParam =
         {
             racemizationDistribution : Distribution
-            forwardScale : double option
+            [<ElevationBoundary(nameof ContractBoundary, GeneratedModelSource)>] forwardScale : double option
         }
 
         member p.forwardScaleOpt() : RateScale option = p.forwardScale |> Option.map RateScale

@@ -1,5 +1,5 @@
 name: clm-tests
-description: "Run ClmTests on Microsoft.Testing.Platform over the Release x64 output clm-test-build produced. Its facts load model data out of the clm705_01 database, so it is an integration suite and needs that database at run time."
+description: "Run ClmTests on Microsoft.Testing.Platform over the Release x64 output clm-test-build produced. ModelTests loads model data out of the clm705_01 database, so it is an integration suite and needs that database at run time; ContGenWcfTests runs the ContGen wire on loopback without it."
 kind: command
 phase: verify
 command: dotnet test --no-build -c Release -p:Platform=x64 --no-ansi --results-directory TestResults --report-trx --report-trx-filename clm-tests.trx {selector}
@@ -16,6 +16,7 @@ applies_to:
   - paths:
       - "CoreClm/ClmTests/**"
       - "CoreClm/Clm/**"
+      - "CoreClm/ContGenServiceInfo/**"
       - "CoreClm/Model/**"
       - "CoreClm/DbData/**"
       - "CoreClm/Clm.Db/**"

@@ -59,7 +59,7 @@ Standalone MSBuild, Release, x64, from the repository root:
 ## Versions
 
 CLM's version is `<FSharp.Core version>.<clm-build>`, the scheme of STL's slow ring (operator ruling 2026-12-23, STL
-`specs/0256/.manual/011`; it replaces the 8.0 family): `10.1.405.3`. Every assembly carries it. The prefix is derived
+`specs/0256/.manual/011`; it replaces the 8.0 family). Every assembly carries it. The prefix is derived
 from the pinned STL slow ring, never chosen, and the counter only goes up: nothing resets it.
 
 - **One source.** `CoreClm/ClmBuildInfo.ps1` holds the CLM version and both STL pins; the root
@@ -90,8 +90,11 @@ short, a bare primitive appears only on the line that reads or writes a file, a 
 - Never silence a finding: no exclusion, no false mark. Fix the code.
 - **`Model` is out (R5, operator, 2026-12-22): "DO NOT touch the generated model. It MUST BE excluded from ELEV."** Nobody
   edits `CoreClm/Model/ModelData.fs`; `ClmGenerator` writes it, and that text keeps its form. The library types it fills
-  hold plain values and carry `[<ElevationBoundary(nameof ContractBoundary, "...")>]`; other code goes through their
-  typed `create` and reader methods. The readers are methods because Json.NET stores public properties.
+  hold plain values, each marked `[<ElevationBoundary(nameof ContractBoundary, "...")>]` on the field; the mark is on the
+  type only where a field is a bare number or text, or in a union, because ELEV003 reads no mark on a field. Other code
+  goes through their typed `create` and reader methods. The readers are methods because Json.NET stores public properties.
+- **The ContGen administration wire** is `ContGenServiceInfo/ContGenWcfCarrier.fs`, the only `[<WireCarrier>]` here: the
+  WCF contract, the calls on it and the service side. Its public functions speak elevated types; everything else uses them.
 - **The gate**, after the solution build (the analyzer reads built references):
   `pwsh -NoProfile -File Elevation/Run-ElevationGate.ps1`, or `-Project Clm,ClmSys` for some of the projects. It ends
   with one `ELEV-GATE: OK` or `ELEV-GATE: FAILED` line. ELEV004 and the `ELEVnnnT` codes are counted, not enforced.
@@ -111,7 +114,8 @@ dotnet test --no-build -c Release -p:Platform=x64 --filter-method "<Namespace>.<
 
 - `FredholmSolverTests` - the Fredholm / Poisson solver (`PrimitivesTests`, `ModelStringTests`, `OdeTests`,
   `PoissonGeneratorTests`, `PoissonTests`). `OdeTests` needs the native OdePack interop.
-- `ClmTests` - loads model data out of `clm705_01`: an integration suite that needs the database at run time.
+- `ClmTests` - `ModelTests` loads model data out of `clm705_01`: an integration suite that needs the database at run
+  time. `ContGenWcfTests` runs the two ends of the ContGen wire against each other on loopback, with no database.
 
 ## Gates (ASG)
 
@@ -120,11 +124,11 @@ dotnet test --no-build -c Release -p:Platform=x64 --filter-method "<Namespace>.<
 | gate | kind | covers |
 |---|---|---|
 | `repo/clm-solution-build` | build | the whole solution; the only build of the heads and of the build infrastructure |
-| `clm/clm-test-build` | build | `ClmTests` with `Clm`, `Model`, `DbData`, `Clm.Db`, `ClmSys`, `Primitives` |
+| `clm/clm-test-build` | build | `ClmTests` with `Clm`, `ContGenServiceInfo`, `Model`, `DbData`, `Clm.Db`, `ClmSys`, `Primitives` |
 | `clm/clm-tests` | verify (integration) | `ClmTests`, by class |
 | `fredholm/fredholm-test-build` | build | `FredholmSolverTests` with `FredholmSolver`, `Analytics`, `Clm`, `ClmSys`, `Primitives` |
 | `fredholm/fredholm-unit` | verify (unit) | `FredholmSolverTests`, by class |
 
 Inside an arc no whole filterable suite runs; whole suites are the operator's manual runs. The ASG census
 (`.specrc` `census.regenerate`) captures `CoreClm/CoreClm.slnx` Release x64 and lists the two suites. Of the gates only
-`clm/clm-tests` needs the database.
+`clm/clm-tests` needs the database, for `ModelTests`.

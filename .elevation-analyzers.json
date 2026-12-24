@@ -14,13 +14,5 @@
         "^(ContGen|ContGenAdm|ContGenService|ContGenServiceInfo|ServiceProxy|SolverRunner|DnaEvolution)$",
         "^(FredholmSolver|FredholmRunner|FredholmSolverTests|PoissonSolverRunner2?)$",
         "^(Gillespie|GillespieExample|GillespieTauLeapingExample)$"
-    ],
-
-    // Projects the wire rules (ELEV021-ELEV024) do not judge, each with the ruling that allows it.
-    "wireGuardTooling": [
-        {
-            "assemblyPattern": "^ContGenServiceInfo$",
-            "ruling": "operator, 2026-12-22 (STL specs/0256/.manual/009 R2): the ContGen admin service contract is a local operator tool"
-        }
     ]
 }

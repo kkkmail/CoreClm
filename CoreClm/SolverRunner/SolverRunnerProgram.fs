@@ -41,43 +41,49 @@ module Program =
     //        UnknownException
 
 
+    type CommandLineArgs with
+
+        member private commandLineArgs.runSolver () : ProcessExitCode =
+            let retVal : ProcessExitCode =
+                try
+                    let chartGenerator =
+                        {
+                            getResultData = fun _ t (x : Softellect.Math.Primitives.Vector<double>) -> failwith "getResultData is not implemented yet."
+                            generateResults = fun q d _ c -> None
+                            generateDetailedResults = fun _ _ _ _ -> None
+                        }
+
+                    let getUserProxy (solverData : ClmSolverData) =
+                        let solverRunner = createOdeSolver solverData.inputParams solverData.odeParams
+
+                        let solverProxy =
+                            {
+                                getInitialData = fun d -> d.initialValues.toVector
+                                getProgressData = None
+                                getInvariant = fun _ _ _ -> RelativeInvariant 1.0
+                                getOptionalFolder = fun _ _ -> None
+                            }
+
+                        {
+                            solverRunner = solverRunner
+                            solverProxy = solverProxy
+                            resultGenerator = chartGenerator
+                        }
+
+                    // Call solverRunnerMain<'D, 'P, 'X, 'C>
+                    printfn "Calling solverRunnerMain..."
+                    solverRunnerMain<ClmSolverData, ClmProgressData, Softellect.Math.Primitives.Vector<double>, ClmChartData> clmSolverId getUserProxy commandLineArgs
+                with
+                | e ->
+                    Console.WriteLine($"Exception: %A{e}.")
+                    ProcessExitCode CriticalError
+
+            Console.ReadLine() |> ignore
+            retVal
+
+
     [<ElevationBoundary(nameof IoBoundary, "the process entry point: argv in, exit code out, per the .NET contract")>]
     [<EntryPoint>]
     let main (argv : string[]) : int =
         let commandLineArgs = CommandLineArgs argv
-        let retVal : ProcessExitCode =
-            try
-                let chartGenerator =
-                    {
-                        getResultData = fun _ t (x : Softellect.Math.Primitives.Vector<double>) -> failwith "getResultData is not implemented yet."
-                        generateResults = fun q d _ c -> None
-                        generateDetailedResults = fun _ _ _ _ -> None
-                    }
-
-                let getUserProxy (solverData : ClmSolverData) =
-                    let solverRunner = createOdeSolver solverData.inputParams solverData.odeParams
-
-                    let solverProxy =
-                        {
-                            getInitialData = fun d -> d.initialValues.toVector
-                            getProgressData = None
-                            getInvariant = fun _ _ _ -> RelativeInvariant 1.0
-                            getOptionalFolder = fun _ _ -> None
-                        }
-
-                    {
-                        solverRunner = solverRunner
-                        solverProxy = solverProxy
-                        resultGenerator = chartGenerator
-                    }
-
-                // Call solverRunnerMain<'D, 'P, 'X, 'C>
-                printfn "Calling solverRunnerMain..."
-                solverRunnerMain<ClmSolverData, ClmProgressData, Softellect.Math.Primitives.Vector<double>, ClmChartData> clmSolverId getUserProxy commandLineArgs
-            with
-            | e ->
-                Console.WriteLine($"Exception: %A{e}.")
-                ProcessExitCode CriticalError
-
-        Console.ReadLine() |> ignore
-        retVal.value
+        commandLineArgs.runSolver().value

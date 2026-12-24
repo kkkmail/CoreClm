@@ -133,7 +133,7 @@ module Sparse =
         static member inline createArray (i : GridIndex) (j : GridIndex) (x : SparseArray2D<'T>) = x.value |> Array.map (SparseValue4D.create i j)
 
 
-    [<NumericCarrier("the non-zero elements of a 4D tensor")>]
+    /// The non-zero elements of a 4D tensor.
     type SparseValueArray4D<'T when ^T: (static member ( * ) : ^T * ^T -> ^T) and ^T: (static member ( + ) : ^T * ^T -> ^T) and ^T: (static member ( - ) : ^T * ^T -> ^T) and ^T: (static member Zero : ^T)> =
         | SparseValueArray4D of SparseValue4D<'T>[]
 

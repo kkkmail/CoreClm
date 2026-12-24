@@ -23,7 +23,7 @@ module Configuration =
 
 
     [<Literal>]
-    let ContGenConnectionStringValue = "Server=localhost;Database=" + ContGenDbName + ";Integrated Security=SSPI"
+    let ContGenConnectionStringValue = "Server=localhost;Database=" + ContGenDbName + ";Integrated Security=SSPI;TrustServerCertificate=yes"
 
 
     let private defaultContGenConnectionString = ConnectionString ContGenConnectionStringValue

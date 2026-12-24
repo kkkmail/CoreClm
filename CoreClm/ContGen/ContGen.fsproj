@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <Compile Include="ModelGenerator.fs" />
+    <Compile Include="ContGenServiceResponse.fs" />
   </ItemGroup>
 
   <ItemGroup>

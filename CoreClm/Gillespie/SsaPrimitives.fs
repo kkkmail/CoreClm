@@ -25,7 +25,6 @@ module SsaPrimitives =
 
     /// The number of molecules of every species, by SubstanceIndex.
     [<Struct>]
-    [<Softellect.Sys.NumericCarrier("the state vector of tau-leaping: the counts the simulation loop reads and writes by index")>]
     type MoleculeCounts =
         | MoleculeCounts of int[]
 

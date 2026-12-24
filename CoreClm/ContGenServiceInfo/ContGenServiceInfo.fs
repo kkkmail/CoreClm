@@ -1,7 +1,6 @@
 ﻿namespace ContGenServiceInfo
 
 open System
-open System.ServiceModel
 open System.Threading
 
 open ClmSys
@@ -107,20 +106,6 @@ module ServiceInfo =
         abstract tryCancelRunQueue : RunQueueId -> CancellationType -> UnitResult
         abstract tryRequestResults : RunQueueId -> ResultNotificationType -> UnitResult
         abstract tryReset : RunQueueId -> UnitResult
-
-
-    /// https://gist.github.com/dgfitch/661656
-    [<ServiceContract(ConfigurationName = ContGenWcfServiceName)>]
-    type IContGenWcfService =
-
-        [<OperationContract(Name = "tryCancelRunQueue")>]
-        abstract tryCancelRunQueue : q:byte[] -> byte[]
-
-        [<OperationContract(Name = "tryRequestResults")>]
-        abstract tryRequestResults : q:byte[] -> byte[]
-
-        [<OperationContract(Name = "tryReset")>]
-        abstract tryReset : q:byte[] -> byte[]
 
 
     let contGenServiceAddress = ConfigKey "ContGenServiceAddress"

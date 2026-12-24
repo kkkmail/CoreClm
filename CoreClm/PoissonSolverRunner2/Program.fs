@@ -202,48 +202,54 @@ module Program =
         None
 
 
+    type CommandLineArgs with
+
+        member private commandLineArgs.runSolver () : ProcessExitCode =
+            let retVal : ProcessExitCode =
+                try
+                    let chartGenerator : ResultGenerator<PoissonSolverData2, SubstanceData, PoissonChartData> =
+                        {
+                            getResultData = fun d t x ->
+                                let chartMod = d.initialData.evolutionParam.chartInterval
+                                getChartSliceData2 d.model d.initialData.evolutionParam.noOfEpochs chartMod x t.toEvolutionEpoch
+                            // generateResults = fun q d _ c -> getCharts q d c
+                            generateResults = fun q d _ c -> getAllResults q d c
+                            generateDetailedResults = generateDetailedResults
+                        }
+
+                    let solverProxy : SolverProxy<PoissonSolverData2, PoissonProgressData, SubstanceData> =
+                        {
+                            getInitialData = _.getInitialData()
+                            getProgressData = None
+                            getInvariant = fun d _ x ->
+                                (double (d.model.invariant x).value) / (double d.model.intModelParams.intInitParams.totalMolecules.value) |> RelativeInvariant
+                            getOptionalFolder = fun _ _ -> None
+                        }
+
+                    let getUserProxy (solverData : PoissonSolverData2) : SolverRunnerUserProxy<PoissonSolverData2, PoissonProgressData, SubstanceData, PoissonChartData> =
+                        let solverRunner = solverData.solverRunner
+
+                        {
+                            solverRunner = solverRunner
+                            solverProxy = solverProxy
+                            resultGenerator = chartGenerator
+                        }
+
+                    // Call solverRunnerMain<'D, 'P, 'X, 'C>
+                    Logger.logInfo "Calling solverRunnerMain..."
+                    solverRunnerMain<PoissonSolverData2, PoissonProgressData, SubstanceData, PoissonChartData> poissonSolver2Id getUserProxy commandLineArgs
+                with
+                | e ->
+                    Logger.logCrit($"Exception: %A{e}.")
+                    ProcessExitCode CriticalError
+
+            Logger.logInfo $"Completion code: {retVal.unionText}."
+            // Console.ReadLine() |> ignore
+            retVal
+
+
     [<ElevationBoundary(nameof IoBoundary, "the process entry point: argv in, exit code out, per the .NET contract")>]
     [<EntryPoint>]
     let main (argv : string[]) : int =
         let commandLineArgs = CommandLineArgs argv
-        let retVal : ProcessExitCode =
-            try
-                let chartGenerator : ResultGenerator<PoissonSolverData2, SubstanceData, PoissonChartData> =
-                    {
-                        getResultData = fun d t x ->
-                            let chartMod = d.initialData.evolutionParam.chartInterval
-                            getChartSliceData2 d.model d.initialData.evolutionParam.noOfEpochs chartMod x t.toEvolutionEpoch
-                        // generateResults = fun q d _ c -> getCharts q d c
-                        generateResults = fun q d _ c -> getAllResults q d c
-                        generateDetailedResults = generateDetailedResults
-                    }
-
-                let solverProxy : SolverProxy<PoissonSolverData2, PoissonProgressData, SubstanceData> =
-                    {
-                        getInitialData = _.getInitialData()
-                        getProgressData = None
-                        getInvariant = fun d _ x ->
-                            (double (d.model.invariant x).value) / (double d.model.intModelParams.intInitParams.totalMolecules.value) |> RelativeInvariant
-                        getOptionalFolder = fun _ _ -> None
-                    }
-
-                let getUserProxy (solverData : PoissonSolverData2) : SolverRunnerUserProxy<PoissonSolverData2, PoissonProgressData, SubstanceData, PoissonChartData> =
-                    let solverRunner = solverData.solverRunner
-
-                    {
-                        solverRunner = solverRunner
-                        solverProxy = solverProxy
-                        resultGenerator = chartGenerator
-                    }
-
-                // Call solverRunnerMain<'D, 'P, 'X, 'C>
-                Logger.logInfo "Calling solverRunnerMain..."
-                solverRunnerMain<PoissonSolverData2, PoissonProgressData, SubstanceData, PoissonChartData> poissonSolver2Id getUserProxy commandLineArgs
-            with
-            | e ->
-                Logger.logCrit($"Exception: %A{e}.")
-                ProcessExitCode CriticalError
-
-        Logger.logInfo $"Completion code: {retVal.unionText}."
-        // Console.ReadLine() |> ignore
-        retVal.value
+        commandLineArgs.runSolver().value
